@@ -218,3 +218,18 @@ def test_different_experiments_are_not_joined(tmp_path):
     _save(_monthly(0, 12, experiment_id="historical"), tmp_path / "a.nc")
     _save(_monthly(12, 24, experiment_id="ssp585"), tmp_path / "b.nc")
     assert len(load_files(str(tmp_path / "*.nc"))) == 2
+
+
+@pytest.mark.parametrize("name", ["a,b.nc", "run[1].nc", "x?y*.nc"])
+def test_special_characters_in_filenames(api, tmp_path, name):
+    path = _save(_monthly(0, 2), tmp_path / name)
+    for filepath in (path, [path]):
+        r = api("/api/load", {"filepath": filepath})
+        assert r.status_code == 200, r.data
+        assert len(r.get_json()["cubes"]) == 1
+
+
+def test_comma_separated_paths_still_work(tmp_path):
+    from viewnc.iris_loader import resolve_paths
+    a, b = (_save(_monthly(0, 2), tmp_path / n) for n in ("a.nc", "b.nc"))
+    assert [str(p) for p in resolve_paths(f"{a}, {b}")] == [a, b]

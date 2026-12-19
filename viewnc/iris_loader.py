@@ -312,11 +312,16 @@ def _patch_iris_grib_translation() -> None:
 
 
 def _iris_load_quiet(path_str: str) -> "iris.cube.CubeList":
-    """iris.load() with FutureWarning / DeprecationWarning suppressed."""
+    """
+    iris.load() for one literal path, with Future/DeprecationWarning suppressed.
+
+    iris expands wildcards itself, so special characters must be escaped.
+    """
+    import glob
     with warnings.catch_warnings():
         warnings.filterwarnings("ignore", category=FutureWarning)
         warnings.filterwarnings("ignore", category=DeprecationWarning)
-        return iris.load(path_str)
+        return iris.load(glob.escape(path_str))
 
 
 def _load_grib_safe(path_str: str) -> "iris.cube.CubeList":
@@ -515,7 +520,7 @@ def resolve_paths(path_input: str | list[str] | Path | list[Path]) -> list[Path]
         inputs = [str(p) for p in path_input]
     elif isinstance(path_input, str):
         # Support comma-separated strings
-        if "," in path_input:
+        if "," in path_input and not Path(path_input.strip()).is_file():
             inputs = [p.strip() for p in path_input.split(",")]
         else:
             inputs = [path_input.strip()]
@@ -525,19 +530,15 @@ def resolve_paths(path_input: str | list[str] | Path | list[Path]) -> list[Path]
     for item in inputs:
         if not item:
             continue
-        # Handle glob wildcard expansion
-        if any(char in item for char in ["*", "?", "[", "]"]):
+        # An existing file wins, even if its name contains glob characters
+        if Path(item).is_file():
+            resolved.append(Path(item))
+        elif any(char in item for char in ["*", "?", "[", "]"]):
             matches = glob.glob(item, recursive=True)
             for m in sorted(matches):
                 p = Path(m)
                 if p.is_file():
                     resolved.append(p)
-        else:
-            p = Path(item)
-            if p.is_file():
-                resolved.append(p)
-            elif p.is_dir():
-                pass
     return resolved
 
 
