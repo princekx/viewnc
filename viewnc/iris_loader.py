@@ -1024,7 +1024,7 @@ def extract_slice(
 
     sliced, fixed_coords = apply_constraints(cube, constraints)
 
-    data = np.atleast_2d(to_float_array(sliced.data).squeeze())
+    data = np.atleast_2d(to_float_array(sliced.data))
 
     # ── Build axis metadata ──────────────────────────────────────────────────
     ny, nx = data.shape

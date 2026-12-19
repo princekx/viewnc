@@ -233,3 +233,12 @@ def test_comma_separated_paths_still_work(tmp_path):
     from viewnc.iris_loader import resolve_paths
     a, b = (_save(_monthly(0, 2), tmp_path / n) for n in ("a.nc", "b.nc"))
     assert [str(p) for p in resolve_paths(f"{a}, {b}")] == [a, b]
+
+
+# ── Unusual shapes ───────────────────────────────────────────────────────────
+
+def test_single_longitude_is_not_transposed(api):
+    cube = make_cube(LAT[:, None], lat_coord(), lon_coord([10.0]))
+    r = api("/api/slice", {}, cubes=cube).get_json()
+    assert r["data"] == [[v] for v in LAT]
+    assert (r["meta"]["x"]["values"], len(r["meta"]["y"]["values"])) == ([10], LAT.size)
