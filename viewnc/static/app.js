@@ -301,6 +301,7 @@ async function loadFile() {
       body: JSON.stringify({ filepath: fp }),
     });
 
+    _loadCount++;
     STATE.cubes = data.cubes;
     STATE.selectedIdx = null;
     STATE.constraints = {};
@@ -1592,20 +1593,28 @@ function coastlineTrace(data, color) {
 // Stores the last axis ranges so style-only re-renders (colormap, symmetric,
 // marginals, coastlines) restore the user's current zoom instead of resetting.
 const _zoomCache = {
-  key: null,           // fingerprint: `${cubeIdx}::${constraintsJSON}`
+  shown: null,         // key of the figure currently on screen
+  key: null,           // key of the figure the ranges below belong to
   xrange: null,        // [x0, x1] or null
   yrange: null,        // [y0, y1] or null
 };
+let _loadCount = 0;    // bumped per file load, so a new file never inherits a zoom
+
+/**
+ * Identify a figure's coordinate space.  2-D plots of one variable share their
+ * axes whatever the slider position; a line's y axis depends on the data too.
+ */
+function _zoomKeyFor(plotType) {
+  const base = `${_loadCount}::${STATE.selectedIdx}`;
+  return plotType === 'line' ? `${base}::line::${JSON.stringify(STATE.constraints)}` : `${base}::2d`;
+}
 
 /** Capture Plotly axis ranges before newPlot destroys the figure. */
-function _saveZoom(key) {
-  const gd = $('plotly-div');
-  if (!gd || !gd._fullLayout) { _zoomCache.key = null; return; }
-  const xa = gd._fullLayout.xaxis;
-  const ya = gd._fullLayout.yaxis;
-  _zoomCache.key = key;
-  _zoomCache.xrange = (xa && xa.range) ? [...xa.range] : null;
-  _zoomCache.yrange = (ya && ya.range) ? [...ya.range] : null;
+function _saveZoom() {
+  const fl = $('plotly-div')?._fullLayout;
+  _zoomCache.key = fl ? _zoomCache.shown : null;
+  _zoomCache.xrange = fl?.xaxis?.range ? [...fl.xaxis.range] : null;
+  _zoomCache.yrange = fl?.yaxis?.range ? [...fl.yaxis.range] : null;
 }
 
 /** Restore axis ranges after newPlot if the fingerprint still matches. */
@@ -2009,12 +2018,13 @@ async function render2D(data, meta, plotType, colormap) {
   $('stats-bar').classList.add('hidden');  // hide stale stats until fresh data arrives
 
   // ── Capture current zoom (if any) before destroying the figure ───────────
-  const _zoomKey = `${STATE.selectedIdx}::${JSON.stringify(STATE.constraints)}`;
-  _saveZoom(_zoomKey);
+  const _zoomKey = _zoomKeyFor(plotType);
+  _saveZoom();
 
   // Plotly needs a visible container on first render to size axes/colorbar correctly.
   await nextFrame();
   Plotly.newPlot('plotly-div', traces, layout, config);
+  _zoomCache.shown = _zoomKey;
   await nextFrame();
   Plotly.relayout('plotly-div', { height: getPlotHeight() });
   Plotly.Plots.resize('plotly-div');
@@ -2639,6 +2649,7 @@ async function plotTimeSeries(idx) {
 
     await nextFrame();
     Plotly.newPlot('plotly-div', traces, layout, { responsive: true, displaylogo: false });
+    _zoomCache.shown = 'timeseries';
     await nextFrame();
     Plotly.relayout('plotly-div', { height: getPlotHeight() });
     Plotly.Plots.resize('plotly-div');
