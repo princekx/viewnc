@@ -11,7 +11,7 @@ import logging
 import numpy as np
 from flask import Blueprint, jsonify, request
 
-from viewnc.iris_loader import extract_slice
+from viewnc.iris_loader import extract_slice, nearest_index
 from viewnc.state import app_state, loc_series_cache
 
 logger = logging.getLogger(__name__)
@@ -57,32 +57,19 @@ def api_location_series():
         # Find nearest grid indices for clicked location
         xpts = x_coord.points
         ypts = y_coord.points
-        xi = int(np.argmin(np.abs(xpts - x_val)))
-        yi = int(np.argmin(np.abs(ypts - y_val)))
-
-        if not extra_coords:
-            # 2-D cube: zonal profile (full longitude row at clicked latitude)
-            row = np.ma.filled(cube[yi, :].data, np.nan).astype(float)
-            lon_vals = xpts.tolist()
-            values = [None if np.isnan(v) else float(v) for v in row]
-            return jsonify({
-                "axis_name":   x_coord.name(),
-                "axis_units":  str(x_coord.units),
-                "axis_values": lon_vals,
-                "values":      values,
-                "units":       str(cube.units),
-                "name":        cube.name(),
-                "x_val":       float(xpts[xi]),
-                "y_val":       float(ypts[yi]),
-            })
+        xi = nearest_index(x_coord, x_val)
+        yi = nearest_index(y_coord, y_val)
 
         series_axis = body.get("series_axis") or None
+        if not extra_coords:
+            # 2-D cube: zonal profile (full longitude row at clicked latitude)
+            series_axis = x_coord.name()
 
         # ── Spatial series (latitude or longitude profile) ─────────────────────
         if series_axis in (x_coord.name(), y_coord.name()):
             data, slice_meta = extract_slice(app_state["cubes"], cube_index, constraints)
-            xs = np.array(slice_meta["x"].get("values") or xpts.tolist())
-            ys = np.array((slice_meta.get("y") or {}).get("values") or ypts.tolist())
+            xs = np.array(slice_meta["x"]["values"])
+            ys = np.array(slice_meta["y"]["values"])
 
             if series_axis == x_coord.name():
                 yi_s  = int(np.argmin(np.abs(ys - y_val)))

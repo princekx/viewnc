@@ -697,6 +697,20 @@ def _normalise_longitude(
     return data, x_pts
 
 
+def nearest_index(coord, value: float) -> int:
+    """
+    Index of the point on a 1-D *coord* closest to *value*.
+
+    Longitudes are compared modulo 360, so a map click at -90 finds 270 on a
+    0-360 grid (the plotted axis is normalised to -180..180, the cube is not).
+    """
+    diff = np.abs(coord.points - value)
+    if _is_longitude_coord(coord):
+        diff = diff % 360.0
+        diff = np.minimum(diff, 360.0 - diff)
+    return int(np.argmin(diff))
+
+
 def _is_longitude_coord(coord) -> bool:
     """Return True when a coordinate is clearly a geographic longitude.
 
@@ -991,7 +1005,7 @@ def extract_slice(
         return {
             "name": coord.name(),
             "units": str(coord.units),
-            "values": pts.tolist() if pts.size <= 3600 else None,
+            "values": pts.tolist(),
             "min": float(pts.min()),
             "max": float(pts.max()),
             "size": int(pts.size),
