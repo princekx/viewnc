@@ -13,6 +13,31 @@ const STATE = {
 };
 window.STATE = STATE;  // a top-level const is not a window property; pop-outs read opener.STATE
 
+// ── HTML building ─────────────────────────────────────────────────────────────
+// Names, units and attributes come from the data file, so they are untrusted.
+// Always build markup with safeHtml`…`: it escapes every ${value} except the
+// output of another safeHtml`…` (or an array of them).
+
+class SafeHtml {
+  constructor(text) { this.text = text; }
+  toString() { return this.text; }
+}
+
+const _ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+
+function _toHtml(v) {
+  if (v instanceof SafeHtml) return v.text;
+  if (Array.isArray(v)) return v.map(_toHtml).join('');
+  return String(v ?? '').replace(/[&<>"']/g, c => _ESCAPES[c]);
+}
+
+function safeHtml(strings, ...values) {
+  return new SafeHtml(strings.reduce((out, str, i) => out + _toHtml(values[i - 1]) + str));
+}
+
+/** Quote a value as a JS string literal for an inline handler inside safeHtml`…`. */
+const jsArg = v => JSON.stringify(String(v));
+
 // Client-side coastline cache (fetched once per resolution)
 const _coastlineCache = {};
 
@@ -157,7 +182,7 @@ function _buildColormapDropdown() {
       const row = document.createElement('div');
       row.className = 'cm-option' + (name === 'Viridis' ? ' selected' : '');
       row.dataset.value = name;
-      row.innerHTML = `
+      row.innerHTML = safeHtml`
         <span class="cm-swatch" style="background:${gradient}"></span>
         <span class="cm-name">${displayName}</span>
       `;
@@ -595,7 +620,7 @@ function renderVarList() {
       item.id = `var-item-${cube.index}`;
       item.onclick = () => selectVar(cube.index);
       const shape = cube.shape.join(' × ');
-      item.innerHTML = `
+      item.innerHTML = safeHtml`
         <div class="var-name" title="${cube.name}">${groupName}</div>
         <span class="var-shape">${shape}</span>
         <span class="var-units" title="${cube.units}">${cube.units}</span>
@@ -614,7 +639,7 @@ function renderVarList() {
 
       const header = document.createElement('div');
       header.className = 'var-group-header';
-      header.innerHTML = `
+      header.innerHTML = safeHtml`
         <span class="var-group-chevron">▶</span>
         <div class="var-group-name" title="${groupName}">${groupName}</div>
         <span class="var-group-count">${members.length}</span>
@@ -642,11 +667,11 @@ function renderVarList() {
         child.onclick = () => selectVar(cube.index);
 
         const tagsHtml = tags.map(t =>
-          `<span class="var-diff-tag" title="${t}">${t}</span>`
-        ).join('');
+          safeHtml`<span class="var-diff-tag" title="${t}">${t}</span>`
+        );
 
-        child.innerHTML = `
-          <div class="var-child-tags">${tagsHtml || `<span class="var-diff-tag var-diff-tag--idx">#${cube.index}</span>`}</div>
+        child.innerHTML = safeHtml`
+          <div class="var-child-tags">${tagsHtml.length ? tagsHtml : safeHtml`<span class="var-diff-tag var-diff-tag--idx">#${cube.index}</span>`}</div>
           <span class="var-shape mono">${cube.shape.join('×')}</span>
         `;
         body.appendChild(child);
@@ -759,7 +784,7 @@ function populateNavDimSelect(cube) {
   row.classList.remove('hidden');
   sel.innerHTML = extraDims.map(c => {
     const label = c.units ? `${c.name} (${c.units})` : c.name;
-    return `<option value="${c.name}">${label}</option>`;
+    return safeHtml`<option value="${c.name}">${label}</option>`;
   }).join('');
 
   // Default to the innermost extra dim (last in list = index ndim-3)
@@ -957,7 +982,7 @@ function renderCubeCards() {
     const shape = cube.shape.join(' × ');
     const coords = cube.dim_coords.map(c => c.name).join(', ') || 'no dim coords';
 
-    card.innerHTML = `
+    card.innerHTML = safeHtml`
       <div class="cube-card-name">${cube.name || '(unnamed)'}</div>
       <div class="cube-card-meta">
         <span class="cube-card-shape">${shape}</span>
@@ -978,8 +1003,8 @@ function renderCubeShapeInfo(cube) {
 
   const coordNames = cube.dim_coords.map(c => c.name);
   const dimTags = cube.shape.map((s, i) =>
-    `<span class="dim-tag">${coordNames[i] || 'dim' + i}: <strong>${s}</strong></span>`
-  ).join('');
+    safeHtml`<span class="dim-tag">${coordNames[i] || 'dim' + i}: <strong>${s}</strong></span>`
+  );
 
   const ndim = cube.ndim;
   const hasExtra = ndim > 2;
@@ -987,7 +1012,7 @@ function renderCubeShapeInfo(cube) {
   const spatialShape = cube.shape.slice(-2).join(' \u00d7 ');
   const collapsedAxes = hasExtra ? coordNames.slice(0, -2).join(', ') : null;
 
-  container.innerHTML = `
+  container.innerHTML = safeHtml`
     <div class="cube-shape-row">
       <span class="cube-shape-label">Shape</span>
       <span class="cube-shape-val mono">(${cube.shape.join(' \u00d7 ')})</span>
@@ -1000,7 +1025,7 @@ function renderCubeShapeInfo(cube) {
       <span class="cube-shape-label">Plot axes</span>
       <span class="cube-shape-val" style="color:var(--accent-green)">${plotAxes} &nbsp;<span class="mono" style="font-size:0.65rem;color:var(--text-muted)">(${spatialShape})</span></span>
     </div>
-    ${hasExtra ? `<div class="cube-shape-row">
+    ${hasExtra ? safeHtml`<div class="cube-shape-row">
       <span class="cube-shape-label">Collapse</span>
       <span class="cube-shape-val" style="color:var(--accent-orange)">${collapsedAxes}</span>
     </div>` : ''}
@@ -1030,7 +1055,7 @@ function updateSelectionSummary(cube) {
   }
 
   // Header
-  let html = `<div class="sel-summary-header">\u25b6 Current selection</div>`;
+  let html = safeHtml`<div class="sel-summary-header">\u25b6 Current selection</div>`;
 
   extraCoords.forEach(coord => {
     const spec = constraints[coord.name];
@@ -1045,16 +1070,16 @@ function updateSelectionSummary(cube) {
 
     const isSingle = lo === hi;
     const rangePart = isSingle
-      ? `<span class="sel-val">${loTxt}</span>`
-      : `<span class="sel-val">${loTxt}</span><span class="sel-arrow">\u2192</span><span class="sel-val">${hiTxt}</span><span class="sel-n">(${n})</span>`;
+      ? safeHtml`<span class="sel-val">${loTxt}</span>`
+      : safeHtml`<span class="sel-val">${loTxt}</span><span class="sel-arrow">\u2192</span><span class="sel-val">${hiTxt}</span><span class="sel-n">(${n})</span>`;
 
     const procBadge = isSingle
       ? '' // No processor shown for single-point
-      : `<span class="sel-proc">${proc}</span>`;
+      : safeHtml`<span class="sel-proc">${proc}</span>`;
 
-    let filterBadges = '';
+    const filterBadges = [];
     if (spec.years && spec.years.length > 0) {
-      filterBadges += `<span class="sel-filter-badge" title="Filtered years: ${spec.years.join(', ')}">${spec.years.length} yr</span>`;
+      filterBadges.push(safeHtml`<span class="sel-filter-badge" title="Filtered years: ${spec.years.join(', ')}">${spec.years.length} yr</span>`);
     }
     if (spec.months && spec.months.length > 0 && spec.months.length < 12) {
       const ABBR = ['','Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -1067,13 +1092,13 @@ function updateSelectionSummary(cube) {
           }
         }
       }
-      filterBadges += `<span class="sel-filter-badge" title="Filtered months">${label}</span>`;
+      filterBadges.push(safeHtml`<span class="sel-filter-badge" title="Filtered months">${label}</span>`);
     }
     if (spec.days && spec.days.length > 0 && spec.days.length < 31) {
-      filterBadges += `<span class="sel-filter-badge" title="Filtered days">${spec.days.length} d</span>`;
+      filterBadges.push(safeHtml`<span class="sel-filter-badge" title="Filtered days">${spec.days.length} d</span>`);
     }
 
-    html += `
+    html += safeHtml`
       <div class="sel-row">
         <span class="sel-name">${coord.name}</span>
         <span class="sel-range">${rangePart}</span>
@@ -1087,7 +1112,7 @@ function updateSelectionSummary(cube) {
   const sy = spatialDims[0]?.shape[0] ?? '?';
   const sx = spatialDims[1]?.shape[0] ?? '?';
   const plotAxes = spatialDims.map(c => c.name).join(' \u00d7 ');
-  html += `
+  html += safeHtml`
     <div class="sel-plot-shape">
       <span class="sel-name">Plot shape</span>
       <span class="mono" style="color:var(--accent)">${sy} \u00d7 ${sx}</span>
@@ -1145,7 +1170,7 @@ function buildDimSliders(cube) {
     STATE.constraints[coord.name] = { range: [0, 0], processor: 'mean', value: idxToVal(0) };
 
     const procOptions = PROCESSORS.map(p =>
-      `<option value="${p}"${p === 'mean' ? ' selected' : ''}>${p}</option>`).join('');
+      safeHtml`<option value="${p}"${p === 'mean' ? ' selected' : ''}>${p}</option>`);
 
     // ── Time-filter panel (years / months / days as separate dropdowns) ──────
     const MONTH_NAMES = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -1163,101 +1188,101 @@ function buildDimSliders(cube) {
 
     let timeFilterHtml = '';
     if (isTime) {
-      const yearBtnHtml = hasYears ? `
+      const yearBtnHtml = hasYears ? safeHtml`
         <div class="tf-dropdown-btn-wrap">
           <button type="button" class="tf-dropdown-btn" id="yf-btn-${coord.name}"
-                  onclick="toggleTimeDropdown('yf','${coord.name}')" title="Filter by Year">
+                  onclick="toggleTimeDropdown('yf',${jsArg(coord.name)})" title="Filter by Year">
             <span class="tf-btn-icon">📅</span>
             <span class="tf-btn-label" id="yf-label-${coord.name}">Years: All</span>
             <span class="tf-btn-chevron" id="yf-chevron-${coord.name}">▾</span>
           </button>
         </div>` : '';
 
-      const monthBtnHtml = `
+      const monthBtnHtml = safeHtml`
         <div class="tf-dropdown-btn-wrap">
           <button type="button" class="tf-dropdown-btn" id="mf-btn-${coord.name}"
-                  onclick="toggleTimeDropdown('mf','${coord.name}')" title="Filter by Month">
+                  onclick="toggleTimeDropdown('mf',${jsArg(coord.name)})" title="Filter by Month">
             <span class="tf-btn-icon">🗓️</span>
             <span class="tf-btn-label" id="mf-label-${coord.name}">Months: All</span>
             <span class="tf-btn-chevron" id="mf-chevron-${coord.name}">▾</span>
           </button>
         </div>`;
 
-      const dayBtnHtml = isDaily ? `
+      const dayBtnHtml = isDaily ? safeHtml`
         <div class="tf-dropdown-btn-wrap">
           <button type="button" class="tf-dropdown-btn" id="df-btn-${coord.name}"
-                  onclick="toggleTimeDropdown('df','${coord.name}')" title="Filter by Day">
+                  onclick="toggleTimeDropdown('df',${jsArg(coord.name)})" title="Filter by Day">
             <span class="tf-btn-icon">⏱️</span>
             <span class="tf-btn-label" id="df-label-${coord.name}">Days: All</span>
             <span class="tf-btn-chevron" id="df-chevron-${coord.name}">▾</span>
           </button>
         </div>` : '';
 
-      const yearPanelHtml = hasYears ? `
+      const yearPanelHtml = hasYears ? safeHtml`
         <div class="tf-dropdown-panel hidden" id="yf-panel-${coord.name}">
           <div class="tf-panel-header">
             <span class="tf-panel-title">Filter Years</span>
             <button type="button" class="mf-season-btn tf-all-toggle-btn" id="yf-all-btn-${coord.name}"
-                    onclick="toggleAllYears('${coord.name}')">All</button>
+                    onclick="toggleAllYears(${jsArg(coord.name)})">All</button>
           </div>
           <div class="tf-year-pills">
-            ${availYears.map(y => `
+            ${availYears.map(y => safeHtml`
               <label class="tf-year-pill">
                 <input type="checkbox" class="tf-year-cb" data-year="${y}" data-coord="${coord.name}" />
                 <span>${y}</span>
-              </label>`).join('')}
+              </label>`)}
           </div>
         </div>` : '';
 
-      const monthPanelHtml = `
+      const monthPanelHtml = safeHtml`
         <div class="tf-dropdown-panel hidden" id="mf-panel-${coord.name}">
           <div class="tf-panel-header">
             <span class="tf-panel-title">Filter Months</span>
           </div>
           <div class="mf-seasons">
             <button type="button" class="mf-season-btn tf-all-toggle-btn" id="mf-all-btn-${coord.name}"
-                    onclick="toggleAllMonths('${coord.name}')">All</button>
+                    onclick="toggleAllMonths(${jsArg(coord.name)})">All</button>
             <button type="button" class="mf-season-btn" id="mf-season-DJF-${coord.name}"
-                    onclick="applyMonthSeason('${coord.name}','DJF')">DJF</button>
+                    onclick="applyMonthSeason(${jsArg(coord.name)},'DJF')">DJF</button>
             <button type="button" class="mf-season-btn" id="mf-season-MAM-${coord.name}"
-                    onclick="applyMonthSeason('${coord.name}','MAM')">MAM</button>
+                    onclick="applyMonthSeason(${jsArg(coord.name)},'MAM')">MAM</button>
             <button type="button" class="mf-season-btn" id="mf-season-JJA-${coord.name}"
-                    onclick="applyMonthSeason('${coord.name}','JJA')">JJA</button>
+                    onclick="applyMonthSeason(${jsArg(coord.name)},'JJA')">JJA</button>
             <button type="button" class="mf-season-btn" id="mf-season-SON-${coord.name}"
-                    onclick="applyMonthSeason('${coord.name}','SON')">SON</button>
+                    onclick="applyMonthSeason(${jsArg(coord.name)},'SON')">SON</button>
           </div>
           <div class="mf-months">
-            ${MONTH_NAMES.map((m, i) => `
+            ${MONTH_NAMES.map((m, i) => safeHtml`
               <label class="mf-month-label">
                 <input type="checkbox" class="mf-month-cb" id="mf-m${i+1}-${coord.name}"
                        data-month="${i+1}" data-coord="${coord.name}" />
                 <span>${m}</span>
-              </label>`).join('')}
+              </label>`)}
           </div>
         </div>`;
 
-      const dayPanelHtml = isDaily ? `
+      const dayPanelHtml = isDaily ? safeHtml`
         <div class="tf-dropdown-panel hidden" id="df-panel-${coord.name}">
           <div class="tf-panel-header">
             <span class="tf-panel-title">Filter Days</span>
           </div>
           <div class="mf-seasons">
             <button type="button" class="mf-season-btn tf-all-toggle-btn" id="df-all-btn-${coord.name}"
-                    onclick="toggleAllDays('${coord.name}')">All</button>
+                    onclick="toggleAllDays(${jsArg(coord.name)})">All</button>
             ${PENTADS.map(([a,b]) =>
-              `<button type="button" class="mf-season-btn" onclick="applyDayPentad('${coord.name}',${a},${b})">${a}–${b}</button>`
-            ).join('')}
+              safeHtml`<button type="button" class="mf-season-btn" onclick="applyDayPentad(${jsArg(coord.name)},${a},${b})">${a}–${b}</button>`
+            )}
           </div>
           <div class="tf-day-pills">
-            ${Array.from({length: 31}, (_,i) => i+1).map(d => `
+            ${Array.from({length: 31}, (_,i) => i+1).map(d => safeHtml`
               <label class="tf-day-pill">
                 <input type="checkbox" class="tf-day-cb" data-day="${d}" data-coord="${coord.name}" />
                 <span>${d}</span>
-              </label>`).join('')}
+              </label>`)}
           </div>
         </div>` : '';
 
-      timeFilterHtml = `
+      timeFilterHtml = safeHtml`
         <div class="tf-dropdown-container">
           <div class="tf-buttons-row">
             ${yearBtnHtml}
@@ -1273,7 +1298,7 @@ function buildDimSliders(cube) {
 
     const group = document.createElement('div');
     group.className = 'dim-slider-group';
-    group.innerHTML = `
+    group.innerHTML = safeHtml`
       <div class="dim-slider-header">
         <span class="dim-slider-name">${coord.name}</span>
         <span class="dim-units-tag">${coord.units || ''}</span>
@@ -1313,19 +1338,19 @@ function buildDimSliders(cube) {
     // Helpers: read active temporal filters (null = no filter)
     const getActiveMonths = () => {
       if (!isTime) return null;
-      const c = [...document.querySelectorAll(`.mf-month-cb[data-coord="${coord.name}"]:checked`)]
+      const c = [...document.querySelectorAll(`.mf-month-cb[data-coord="${CSS.escape(coord.name)}"]:checked`)]
         .map(cb => parseInt(cb.dataset.month));
       return c.length > 0 && c.length < 12 ? c : null;
     };
     const getActiveYears = () => {
       if (!isTime || availYears.length === 0) return null;
-      const c = [...document.querySelectorAll(`.tf-year-cb[data-coord="${coord.name}"]:checked`)]
+      const c = [...document.querySelectorAll(`.tf-year-cb[data-coord="${CSS.escape(coord.name)}"]:checked`)]
         .map(cb => parseInt(cb.dataset.year));
       return c.length > 0 && c.length < availYears.length ? c : null;
     };
     const getActiveDays = () => {
       if (!isTime || !isDaily) return null;
-      const c = [...document.querySelectorAll(`.tf-day-cb[data-coord="${coord.name}"]:checked`)]
+      const c = [...document.querySelectorAll(`.tf-day-cb[data-coord="${CSS.escape(coord.name)}"]:checked`)]
         .map(cb => parseInt(cb.dataset.day));
       return c.length > 0 && c.length < 31 ? c : null;
     };
@@ -1412,11 +1437,11 @@ function updateSliceTitle(cube, meta) {
   strip.classList.remove('hidden');
 
   // Variable name + units chip
-  let html = `<span class="slice-title-var">${cube.name}</span>`;
+  let html = safeHtml`<span class="slice-title-var">${cube.name}</span>`;
   const unitStr = cube.units && cube.units !== '1' && !cube.units.toLowerCase().includes('unknown')
     ? cube.units : '';
   if (unitStr) {
-    html += `<span class="slice-title-units">[${unitStr}]</span>`;
+    html += safeHtml`<span class="slice-title-units">[${unitStr}]</span>`;
   }
 
   // Dimension chips
@@ -1425,14 +1450,14 @@ function updateSliceTitle(cube, meta) {
       && !fc.units.toLowerCase().includes('unknown')
       && !fc.units.toLowerCase().includes('since')
       ? fc.units : '';
-    html += `<span class="slice-title-sep">│</span>`;
-    html += `<span class="slice-title-dim">`;
-    html += `<span class="slice-title-key">${fc.name} = </span>`;
-    html += `<span class="slice-title-val">${fc.value}</span>`;
+    html += safeHtml`<span class="slice-title-sep">│</span>`;
+    html += safeHtml`<span class="slice-title-dim">`;
+    html += safeHtml`<span class="slice-title-key">${fc.name} = </span>`;
+    html += safeHtml`<span class="slice-title-val">${fc.value}</span>`;
     if (dimUnits) {
-      html += `<span class="slice-title-dim-units"> ${dimUnits}</span>`;
+      html += safeHtml`<span class="slice-title-dim-units"> ${dimUnits}</span>`;
     }
-    html += `</span>`;
+    html += safeHtml`</span>`;
   });
 
   strip.innerHTML = html;
@@ -2144,7 +2169,7 @@ function showAxisPicker(xClick, yClick, meta, xVals, yVals) {
     btn.className = 'axis-picker-btn';
     if (ax.spatial) btn.classList.add('axis-picker-btn-spatial');
     const essentialInfo = ax.units ? `(${ax.npts} ${ax.units})` : `(${ax.npts})`;
-    btn.innerHTML = `
+    btn.innerHTML = safeHtml`
       <span class="axis-picker-btn-icon">${axisIcon(ax.name)}</span>
       <span class="axis-picker-btn-body">
         <span class="axis-picker-btn-name">${ax.name}</span>
@@ -2216,16 +2241,16 @@ function _createAxisWindow(axisKey) {
   win.style.cssText =
     `right:${32 + offset}px;bottom:${40 + offset}px;width:${W}px;height:${H}px;`;
 
-  win.innerHTML = `
+  win.innerHTML = safeHtml`
     <div class="loc-win-header" id="${winId}-handle">
       <span class="loc-win-icon">📍</span>
       <span class="loc-win-title" id="${winId}-title">Location Series — ${axisKey}</span>
       <div class="loc-win-actions">
-        <button class="btn btn-ghost btn-sm" onclick="exportAxisCSV('${axisKey}')" title="Download as CSV">⬇ CSV</button>
-        <button class="btn btn-ghost btn-sm" onclick="downloadAxisPNG('${axisKey}')" title="Download as PNG">⬇ PNG</button>
-        <button class="btn btn-ghost btn-sm" onclick="exportAxisNetCDF('${axisKey}')" title="Download as NetCDF">⬇ NC</button>
-        <button class="btn btn-ghost btn-sm" onclick="clearAxisWin('${axisKey}')" title="Clear series">⊘ Clear</button>
-        <button class="btn btn-ghost btn-sm" onclick="closeAxisWin('${axisKey}')" title="Close">✕</button>
+        <button class="btn btn-ghost btn-sm" onclick="exportAxisCSV(${jsArg(axisKey)})" title="Download as CSV">⬇ CSV</button>
+        <button class="btn btn-ghost btn-sm" onclick="downloadAxisPNG(${jsArg(axisKey)})" title="Download as PNG">⬇ PNG</button>
+        <button class="btn btn-ghost btn-sm" onclick="exportAxisNetCDF(${jsArg(axisKey)})" title="Download as NetCDF">⬇ NC</button>
+        <button class="btn btn-ghost btn-sm" onclick="clearAxisWin(${jsArg(axisKey)})" title="Clear series">⊘ Clear</button>
+        <button class="btn btn-ghost btn-sm" onclick="closeAxisWin(${jsArg(axisKey)})" title="Close">✕</button>
       </div>
     </div>
     <div class="loc-win-chart" id="${plotId}"></div>
@@ -2671,29 +2696,29 @@ function openModal(cube) {
   $('modal-title').textContent = cube.name || '(unnamed)';
 
   const rows = (obj) => Object.entries(obj).map(([k, v]) =>
-    `<tr><td>${k}</td><td>${v ?? '—'}</td></tr>`
-  ).join('');
+    safeHtml`<tr><td>${k}</td><td>${v ?? '—'}</td></tr>`
+  );
 
   const coordRows = (coords) => coords.map(c => {
     const valStr = c.values ? `[${c.values.slice(0, 5).map(v => typeof v === 'number' ? v.toFixed(3) : v).join(', ')}${c.values.length > 5 ? '…' : ''}]` : `${c.min?.toFixed(3)} → ${c.max?.toFixed(3)}`;
-    return `<tr><td>${c.name}</td><td>${valStr}  <span style="color:#4f8ef7">${c.units}</span>  shape: (${c.shape.join(',')})</td></tr>`;
-  }).join('');
+    return safeHtml`<tr><td>${c.name}</td><td>${valStr}  <span style="color:#4f8ef7">${c.units}</span>  shape: (${c.shape.join(',')})</td></tr>`;
+  });
 
-  $('modal-body').innerHTML = `
+  $('modal-body').innerHTML = safeHtml`
     <p class="meta-section-title">Basic Info</p>
     <table class="meta-table">
       ${rows({ 'Standard name': cube.standard_name, 'Long name': cube.long_name, 'Var name': cube.var_name, 'Units': cube.units, 'Shape': cube.shape.join(' × '), 'Dtype': cube.dtype, 'Ndim': cube.ndim })}
     </table>
 
-    ${cube.dim_coords.length ? `
+    ${cube.dim_coords.length ? safeHtml`
     <p class="meta-section-title">Dimension Coordinates</p>
     <table class="meta-table">${coordRows(cube.dim_coords)}</table>` : ''}
 
-    ${cube.aux_coords.length ? `
+    ${cube.aux_coords.length ? safeHtml`
     <p class="meta-section-title">Auxiliary Coordinates</p>
     <table class="meta-table">${coordRows(cube.aux_coords)}</table>` : ''}
 
-    ${Object.keys(cube.attributes).length ? `
+    ${Object.keys(cube.attributes).length ? safeHtml`
     <p class="meta-section-title">Attributes</p>
     <table class="meta-table">${rows(cube.attributes)}</table>` : ''}
   `;
@@ -2775,12 +2800,12 @@ function renderStatsBar(s) {
     { key: 'p95', label: 'P95', cls: '' },
   ];
 
-  pills.innerHTML = PILLS.map(p => `
+  pills.innerHTML = safeHtml`${PILLS.map(p => safeHtml`
     <div class="stat-pill ${p.cls}" title="${p.label}: ${fmt(s[p.key])}${units}">
       <span class="stat-pill-label">${p.label}</span>
       <span class="stat-pill-value">${fmt(s[p.key])}</span>
     </div>
-  `).join('');
+  `)}`;
 
   // Coverage badge
   const pct = s.pct_masked ?? 0;
@@ -3081,7 +3106,7 @@ function renderBrowserDirs(dirs) {
   dirs.forEach(d => {
     const item = document.createElement('div');
     item.className = 'browser-dir-item';
-    item.innerHTML = `<span class="dir-icon">📁</span><span class="dir-name" title="${d.name}">${d.name}</span>`;
+    item.innerHTML = safeHtml`<span class="dir-icon">📁</span><span class="dir-name" title="${d.name}">${d.name}</span>`;
     item.onclick = () => browserNav(d.path);
     el.appendChild(item);
   });
@@ -3092,7 +3117,7 @@ function renderBrowserFiles(files) {
   el.innerHTML = '';
 
   if (files.length === 0) {
-    el.innerHTML = `
+    el.innerHTML = safeHtml`
       <div class="browser-empty">
         <div class="browser-empty-icon">📭</div>
         <div>No supported data files here</div>
@@ -3114,7 +3139,7 @@ function renderBrowserFiles(files) {
     const item = document.createElement('div');
     item.className = 'browser-file-item';
     item.dataset.path = f.path;
-    item.innerHTML = `
+    item.innerHTML = safeHtml`
       <span class="file-icon">${icon}</span>
       <div class="file-info">
         <div class="file-name" title="${f.name}">${f.name}</div>
@@ -3188,7 +3213,7 @@ function restoreConstraints(constraints) {
 
       // Restore active year checkboxes
       if (Array.isArray(c.years)) {
-        document.querySelectorAll(`.tf-year-cb[data-coord="${name}"]`).forEach(cb => {
+        document.querySelectorAll(`.tf-year-cb[data-coord="${CSS.escape(name)}"]`).forEach(cb => {
           cb.checked = c.years.includes(parseInt(cb.dataset.year));
         });
         _updateYearFilterLabel(name);
@@ -3196,7 +3221,7 @@ function restoreConstraints(constraints) {
 
       // Restore active month checkboxes
       if (Array.isArray(c.months)) {
-        document.querySelectorAll(`.mf-month-cb[data-coord="${name}"]`).forEach(cb => {
+        document.querySelectorAll(`.mf-month-cb[data-coord="${CSS.escape(name)}"]`).forEach(cb => {
           cb.checked = c.months.includes(parseInt(cb.dataset.month));
         });
         _updateMonthFilterLabel(name);
@@ -3204,7 +3229,7 @@ function restoreConstraints(constraints) {
 
       // Restore active day checkboxes
       if (Array.isArray(c.days)) {
-        document.querySelectorAll(`.tf-day-cb[data-coord="${name}"]`).forEach(cb => {
+        document.querySelectorAll(`.tf-day-cb[data-coord="${CSS.escape(name)}"]`).forEach(cb => {
           cb.checked = c.days.includes(parseInt(cb.dataset.day));
         });
         _updateDayFilterLabel(name);
@@ -3245,7 +3270,7 @@ function toggleMonthFilter(coordName) {
  * Toggle select all / deselect all for years.
  */
 function toggleAllYears(coordName) {
-  const cbs = [...document.querySelectorAll(`.tf-year-cb[data-coord="${coordName}"]`)];
+  const cbs = [...document.querySelectorAll(`.tf-year-cb[data-coord="${CSS.escape(coordName)}"]`)];
   if (cbs.length === 0) return;
   const allChecked = cbs.every(cb => cb.checked);
   cbs.forEach(cb => { cb.checked = !allChecked; });
@@ -3257,7 +3282,7 @@ function toggleAllYears(coordName) {
  * Toggle select all / deselect all for months.
  */
 function toggleAllMonths(coordName) {
-  const cbs = [...document.querySelectorAll(`.mf-month-cb[data-coord="${coordName}"]`)];
+  const cbs = [...document.querySelectorAll(`.mf-month-cb[data-coord="${CSS.escape(coordName)}"]`)];
   if (cbs.length === 0) return;
   const allChecked = cbs.every(cb => cb.checked);
   cbs.forEach(cb => { cb.checked = !allChecked; });
@@ -3269,7 +3294,7 @@ function toggleAllMonths(coordName) {
  * Toggle select all / deselect all for days.
  */
 function toggleAllDays(coordName) {
-  const cbs = [...document.querySelectorAll(`.tf-day-cb[data-coord="${coordName}"]`)];
+  const cbs = [...document.querySelectorAll(`.tf-day-cb[data-coord="${CSS.escape(coordName)}"]`)];
   if (cbs.length === 0) return;
   const allChecked = cbs.every(cb => cb.checked);
   cbs.forEach(cb => { cb.checked = !allChecked; });
@@ -3282,7 +3307,7 @@ function toggleAllDays(coordName) {
  */
 function applyMonthSeason(coordName, season) {
   const months = _SEASON_MONTHS[season] || [];
-  document.querySelectorAll(`.mf-month-cb[data-coord="${coordName}"]`).forEach(cb => {
+  document.querySelectorAll(`.mf-month-cb[data-coord="${CSS.escape(coordName)}"]`).forEach(cb => {
     cb.checked = months.includes(parseInt(cb.dataset.month));
   });
   $(`shi-${coordName}`)?.dispatchEvent(new Event('input'));
@@ -3293,7 +3318,7 @@ function applyMonthSeason(coordName, season) {
  * Apply a day-of-month pentad shortcut.
  */
 function applyDayPentad(coordName, a, b) {
-  document.querySelectorAll(`.tf-day-cb[data-coord="${coordName}"]`).forEach(cb => {
+  document.querySelectorAll(`.tf-day-cb[data-coord="${CSS.escape(coordName)}"]`).forEach(cb => {
     const d = parseInt(cb.dataset.day);
     cb.checked = (a !== null && b !== null) ? (d >= a && d <= b) : false;
   });
@@ -3310,8 +3335,8 @@ function _updateYearFilterLabel(coordName) {
   const allBtn = $(`yf-all-btn-${coordName}`);
   if (!label) return;
 
-  const totalCbs = document.querySelectorAll(`.tf-year-cb[data-coord="${coordName}"]`).length;
-  const checked = [...document.querySelectorAll(`.tf-year-cb[data-coord="${coordName}"]:checked`)]
+  const totalCbs = document.querySelectorAll(`.tf-year-cb[data-coord="${CSS.escape(coordName)}"]`).length;
+  const checked = [...document.querySelectorAll(`.tf-year-cb[data-coord="${CSS.escape(coordName)}"]:checked`)]
     .map(cb => parseInt(cb.dataset.year)).sort((a, b) => a - b);
 
   if (allBtn) {
@@ -3347,7 +3372,7 @@ function _updateMonthFilterLabel(coordName) {
   const allBtn = $(`mf-all-btn-${coordName}`);
   if (!label) return;
 
-  const checked = [...document.querySelectorAll(`.mf-month-cb[data-coord="${coordName}"]:checked`)]
+  const checked = [...document.querySelectorAll(`.mf-month-cb[data-coord="${CSS.escape(coordName)}"]:checked`)]
     .map(cb => parseInt(cb.dataset.month));
 
   if (allBtn) {
@@ -3396,7 +3421,7 @@ function _updateDayFilterLabel(coordName) {
   const allBtn = $(`df-all-btn-${coordName}`);
   if (!label) return;
 
-  const checked = [...document.querySelectorAll(`.tf-day-cb[data-coord="${coordName}"]:checked`)]
+  const checked = [...document.querySelectorAll(`.tf-day-cb[data-coord="${CSS.escape(coordName)}"]:checked`)]
     .map(cb => parseInt(cb.dataset.day)).sort((a, b) => a - b);
 
   if (allBtn) {
