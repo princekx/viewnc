@@ -764,9 +764,11 @@ def error_status(exc: Exception) -> int:
     return 400 if isinstance(exc, DateFilterError) else 500
 
 
-def apply_constraints(cube, constraints: dict[str, Any]) -> tuple[Any, list[dict]]:
+def apply_constraints(
+    cube, constraints: dict[str, Any], max_ndim: int = 2,
+) -> tuple[Any, list[dict]]:
     """
-    Reduce *cube* to at most 2 dimensions using the UI's slider constraints.
+    Reduce *cube* to at most *max_ndim* dimensions using the UI's slider constraints.
 
     Shared by plotting, statistics and every export so they always agree.
     See :func:`extract_slice` for the format of *constraints*.
@@ -951,8 +953,8 @@ def apply_constraints(cube, constraints: dict[str, Any]) -> tuple[Any, list[dict
         except Exception as exc:
             logger.warning("Constraint on %s=%s failed: %s", coord_name, spec, exc)
 
-    # ── Collapse any remaining extra dims to get to 2D ──────────────────────
-    while sliced.ndim > 2:
+    # ── Collapse any remaining extra dims ───────────────────────────────────
+    while sliced.ndim > max_ndim:
         sliced = sliced[0]   # take first index of leading dimension
 
     return sliced, fixed_coords

@@ -2568,10 +2568,10 @@ async function plotTimeSeries(idx) {
     const result = await apiFetch('/api/timeseries', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ cube_index: idx }),
+      body: JSON.stringify({ cube_index: idx, constraints: STATE.constraints }),
     });
 
-    const cube = STATE.cubes[idx];
+    const title = buildPlotTitle({ name: `${result.name} – spatial mean`, units: result.units }, result);
     const traces = [
       // Shaded fill under the line
       {
@@ -2599,7 +2599,7 @@ async function plotTimeSeries(idx) {
 
     const layout = {
       title: {
-        text: `${result.name} – spatial mean  [${result.units}]`,
+        text: title,
         font: { family: 'Inter', size: 14, color: '#0f172a', weight: 600 },
         x: 0.04,
       },
@@ -2607,7 +2607,7 @@ async function plotTimeSeries(idx) {
       plot_bgcolor: '#f8faff',
       font: { family: 'Inter', color: '#475569', size: 11 },
       xaxis: {
-        title: { text: 'Time', font: { color: '#475569', size: 11 } },
+        title: { text: result.axis_name, font: { color: '#475569', size: 11 } },
         gridcolor: 'rgba(30,40,80,0.07)',
         linecolor: 'rgba(30,40,80,0.15)',
         tickcolor: 'rgba(30,40,80,0.15)',

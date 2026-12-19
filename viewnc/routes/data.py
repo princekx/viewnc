@@ -10,7 +10,7 @@ import logging
 import numpy as np
 from flask import Blueprint, jsonify, request
 
-from viewnc.iris_loader import error_status, extract_slice
+from viewnc.iris_loader import apply_constraints, error_status, extract_slice
 from viewnc.state import app_state
 
 logger = logging.getLogger(__name__)
@@ -19,6 +19,12 @@ data_bp = Blueprint("data", __name__)
 
 # Coastline geometry is slow to build; cache by resolution string
 _coastline_cache: dict = {}
+
+# Horizontal dimensions averaged over by /api/timeseries
+_SPATIAL_NAMES = {
+    "latitude", "longitude", "grid_latitude", "grid_longitude",
+    "projection_x_coordinate", "projection_y_coordinate", "x", "y",
+}
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
@@ -61,41 +67,66 @@ def api_slice():
 
 @data_bp.route("/api/timeseries", methods=["POST"])
 def api_timeseries():
-    """Return a 1-D time series collapsed over spatial dims (spatial mean)."""
+    """
+    Return the area-weighted spatial mean as a 1-D series along time.
+
+    Body JSON: same as /api/slice.  The whole time axis is always returned;
+    constraints on the other dimensions (level, member, …) are applied, and
+    unconstrained ones default to their first point.
+    """
     if app_state["cubes"] is None:
         return jsonify({"error": "No file loaded"}), 400
 
     body = request.get_json(force=True)
     cube_index = int(body.get("cube_index", 0))
+    constraints = body.get("constraints", {})
 
     try:
         import iris.analysis as ia
+        from iris.analysis.cartography import cosine_latitude_weights
 
         cube = app_state["cubes"][cube_index]
-        spatial_dims = [
-            c for c in cube.dim_coords
-            if c.name() in ("latitude", "longitude", "grid_latitude", "grid_longitude", "x", "y")
-        ]
-        collapsed = cube
-        for coord in spatial_dims:
-            try:
-                collapsed = collapsed.collapsed(coord.name(), ia.MEAN)
-            except Exception:
-                pass
+        spatial = [c.name() for c in cube.dim_coords if c.name() in _SPATIAL_NAMES]
+        spatial_dims = {cube.coord_dims(name)[0] for name in spatial}
+        extra_dims = [d for d in range(cube.ndim) if d not in spatial_dims]
 
-        pts = collapsed.data.flatten()
-        try:
-            t_coord = collapsed.coord("time")
+        # The series runs along time, or the first non-spatial dim without one
+        time_dims = cube.coord_dims("time") if cube.coords("time") else ()
+        series_dim = next((d for d in time_dims if d in extra_dims),
+                          extra_dims[0] if extra_dims else None)
+
+        other = {}
+        for coord in cube.dim_coords:
+            dim = cube.coord_dims(coord)[0]
+            if dim in extra_dims and dim != series_dim:
+                other[coord.name()] = constraints.get(coord.name()) or {"range": [0, 0]}
+        reduced, fixed_coords = apply_constraints(cube, other, max_ndim=cube.ndim)
+
+        if spatial:
+            weights = None
+            if {"latitude", "grid_latitude"} & set(spatial):
+                weights = cosine_latitude_weights(reduced)
+            reduced = reduced.collapsed(spatial, ia.MEAN, weights=weights)
+
+        pts = np.ma.filled(np.ma.asarray(reduced.data).astype(float), np.nan).flatten()
+
+        axis_name = "time"
+        if reduced.coords("time"):
+            t_coord = reduced.coord("time")
             t_pts = [str(t_coord.units.num2date(v)) for v in t_coord.points.flatten()]
-        except Exception:
-            t_pts = list(range(len(pts)))
+        elif reduced.dim_coords:
+            axis_name = reduced.dim_coords[0].name()
+            t_pts = reduced.dim_coords[0].points.tolist()
+        else:
+            axis_name, t_pts = "index", list(range(len(pts)))
 
-        values = [None if np.isnan(float(v)) else float(v) for v in pts]
         return jsonify({
             "time": t_pts,
-            "values": values,
+            "axis_name": axis_name,
+            "values": [None if np.isnan(v) else float(v) for v in pts],
             "units": str(cube.units),
             "name": cube.name(),
+            "fixed_coords": fixed_coords,
         })
     except Exception as exc:
         logger.exception("Timeseries failed")

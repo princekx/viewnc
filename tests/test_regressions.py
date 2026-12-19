@@ -75,3 +75,24 @@ def test_filter_matching_nothing_is_an_error(api, cube4d, path, rng):
 def test_filter_matching_single_step(api, cube4d):
     r = api("/api/stats", {"constraints": _jja(6, 6)}, cubes=cube4d).get_json()
     assert r["min"] == 7000
+
+
+# ── Spatial-mean time series ─────────────────────────────────────────────────
+
+@pytest.mark.parametrize("level", [0, 2])
+def test_timeseries_4d_uses_selected_level(api, cube4d, level):
+    r = api("/api/timeseries", {"constraints": {"time": {"range": [0, 0]},
+                                                "pressure": {"range": [level, level]}}},
+            cubes=cube4d).get_json()
+    assert len(r["time"]) == len(r["values"]) == 24
+    np.testing.assert_allclose(r["values"][:3], LON.mean() + np.array([1000, 2000, 3000]) + 20000 * level)
+
+
+def test_timeseries_mean_is_area_weighted_and_masks(api):
+    lat2 = (LAT ** 2)[None, :, None] + np.zeros((24, 1, LON.size))
+    data = np.ma.masked_array(lat2, mask=False)
+    data[1] = np.ma.masked
+    r = api("/api/timeseries", {}, cubes=make_cube(data, time_coord(), lat_coord(), lon_coord())).get_json()
+    w = np.cos(np.deg2rad(LAT))
+    assert r["values"][0] == pytest.approx((LAT ** 2 * w).sum() / w.sum())
+    assert r["values"][1] is None
