@@ -11,10 +11,11 @@ Shared mutable state (loaded cubes, metadata) lives in viewnc/state.py.
 """
 from __future__ import annotations
 
-import json
 import logging
+import math
 
 from flask import Flask, render_template
+from flask.json.provider import DefaultJSONProvider
 
 from viewnc.routes.files  import files_bp
 from viewnc.routes.data   import data_bp
@@ -28,25 +29,26 @@ app = Flask(__name__, template_folder="templates", static_folder="static")
 
 
 # ── NaN-safe JSON serialisation ───────────────────────────────────────────────
-# Python's json module raises on NaN/Inf; Flask's default encoder inherits
-# that limitation.  We override it to emit `null` for any non-finite float
-# so masked / fill-value data never breaks the client.
+# Python's json module writes NaN/Infinity, which browsers reject as invalid
+# JSON.  Emit `null` for any non-finite float so masked / fill-value data never
+# breaks the client.
 
-class _NanSafeEncoder(json.JSONEncoder):
-    def iterencode(self, o, _one_shot=False):
-        return super().iterencode(self._sanitise(o), _one_shot)
-
-    def _sanitise(self, obj):
-        if isinstance(obj, float):
-            return None if (obj != obj or obj == float("inf") or obj == float("-inf")) else obj
-        if isinstance(obj, dict):
-            return {k: self._sanitise(v) for k, v in obj.items()}
-        if isinstance(obj, (list, tuple)):
-            return [self._sanitise(v) for v in obj]
-        return obj
+class NanSafeJSONProvider(DefaultJSONProvider):
+    def dumps(self, obj, **kwargs):
+        return super().dumps(_sanitise(obj), **kwargs)
 
 
-app.json_encoder = _NanSafeEncoder  # type: ignore[attr-defined]
+def _sanitise(obj):
+    if isinstance(obj, float):
+        return obj if math.isfinite(obj) else None
+    if isinstance(obj, dict):
+        return {k: _sanitise(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_sanitise(v) for v in obj]
+    return obj
+
+
+app.json = NanSafeJSONProvider(app)
 
 
 # ── Register blueprints ───────────────────────────────────────────────────────

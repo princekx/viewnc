@@ -11,7 +11,7 @@ import logging
 import numpy as np
 from flask import Blueprint, jsonify, request
 
-from viewnc.iris_loader import error_status, extract_slice, nearest_index
+from viewnc.iris_loader import error_status, extract_slice, nearest_index, to_float_array
 from viewnc.state import app_state, loc_series_cache
 
 logger = logging.getLogger(__name__)
@@ -73,8 +73,8 @@ def api_location_series():
 
             if series_axis == x_coord.name():
                 yi_s  = int(np.argmin(np.abs(ys - y_val)))
-                row   = np.ma.filled(data[yi_s, :].astype(float), np.nan)
-                values = [None if np.isnan(v) else float(v) for v in row]
+                row   = data[yi_s, :]
+                values = row.tolist()
                 return jsonify({
                     "axis_name":   x_coord.name(),
                     "axis_units":  str(x_coord.units),
@@ -87,8 +87,8 @@ def api_location_series():
                 })
             else:
                 xi_s  = int(np.argmin(np.abs(xs - x_val)))
-                col   = np.ma.filled(data[:, xi_s].astype(float), np.nan)
-                values = [None if np.isnan(v) else float(v) for v in col]
+                col   = data[:, xi_s]
+                values = col.tolist()
                 return jsonify({
                     "axis_name":   y_coord.name(),
                     "axis_units":  str(y_coord.units),
@@ -141,9 +141,7 @@ def api_location_series():
         # Vectorised extraction — single disk read for lazy cubes
         sliced_idx = tuple(slice(None) for _ in range(sliced.ndim - 2)) + (yi_c, xi_c)
         sliced_pt  = sliced[sliced_idx]
-        raw        = np.ma.filled(sliced_pt.data, np.nan).astype(float)
-        series_arr = raw.flatten()
-        series_vals = [None if np.isnan(v) else float(v) for v in series_arr]
+        series_vals = to_float_array(sliced_pt.data).flatten().tolist()
 
         # Format axis labels (time-aware)
         from viewnc.iris_loader import _is_time_coord, _fmt_date

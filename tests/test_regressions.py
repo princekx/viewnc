@@ -96,3 +96,43 @@ def test_timeseries_mean_is_area_weighted_and_masks(api):
     w = np.cos(np.deg2rad(LAT))
     assert r["values"][0] == pytest.approx((LAT ** 2 * w).sum() / w.sum())
     assert r["values"][1] is None
+
+
+# ── Masked integers and non-finite values ────────────────────────────────────
+
+def _strict(resp):
+    import json
+
+    def bad(tok):
+        raise AssertionError(f"non-standard JSON token {tok}")
+    assert resp.status_code == 200, resp.data
+    return json.loads(resp.data, parse_constant=bad)
+
+
+def test_masked_integer_variable(api):
+    data = np.ma.masked_greater(np.arange(LAT.size * LON.size).reshape(LAT.size, LON.size), 100)
+    cube = make_cube(data.astype("i2"), lat_coord(), lon_coord(LON - 180))
+    r = _strict(api("/api/slice", {}, cubes=cube))
+    assert r["data"][0][5] == 5 and r["data"][-1][-1] is None
+    assert _strict(api("/api/stats", {}))["count_valid"] == 101
+
+
+def test_masked_integer_location_series(api):
+    data = np.ma.masked_equal(np.arange(24)[:, None, None] + np.zeros((1, LAT.size, LON.size), int), 3)
+    cube = make_cube(data.astype("i2"), time_coord(), lat_coord(), lon_coord())
+    r = _strict(api("/api/location_series", {"series_axis": "time"}, cubes=cube))
+    assert r["values"][:5] == [0, 1, 2, None, 4]
+
+
+def test_infinities_become_null(api):
+    data = np.ones((24, LAT.size, LON.size))
+    data[0, 0, 0] = np.inf
+    data[0, 1, 1] = -np.inf
+    cube = make_cube(data, time_coord(), lat_coord(), lon_coord(LON - 180))
+    r = _strict(api("/api/slice", {}, cubes=cube))
+    assert r["data"][0][0] is None
+    assert (r["meta"]["vmin"], r["meta"]["vmax"]) == (1, 1)
+    s = _strict(api("/api/stats", {}))
+    assert (s["min"], s["max"], s["mean"]) == (1, 1, 1)
+    _strict(api("/api/timeseries", {}))
+    _strict(api("/api/location_series", {"x_val": -180, "y_val": 90, "series_axis": "time"}))

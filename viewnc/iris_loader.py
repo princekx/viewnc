@@ -697,6 +697,11 @@ def _normalise_longitude(
     return data, x_pts
 
 
+def to_float_array(data) -> np.ndarray:
+    """Plain float array with masked points as NaN (integers cannot hold NaN)."""
+    return np.ma.filled(np.ma.asarray(data).astype(float), np.nan)
+
+
 def nearest_index(coord, value: float) -> int:
     """
     Index of the point on a 1-D *coord* closest to *value*.
@@ -988,7 +993,7 @@ def extract_slice(
 
     sliced, fixed_coords = apply_constraints(cube, constraints)
 
-    data = np.ma.filled(np.atleast_2d(sliced.data.squeeze()), np.nan).astype(float)
+    data = np.atleast_2d(to_float_array(sliced.data).squeeze())
 
     # ── Build axis metadata ──────────────────────────────────────────────────
     ny, nx = data.shape
@@ -1051,14 +1056,9 @@ def extract_slice(
             "size": int(pts.size),
         }
 
-    # Compute vmin / vmax safely – nanmin/nanmax return NaN when ALL values
-    # are masked (e.g. NCEP fill-value data), which is not valid JSON.
-    def _safe_stat(fn, fallback):
-        try:
-            v = float(fn(data))
-            return fallback if (np.isnan(v) or np.isinf(v)) else v
-        except Exception:
-            return fallback
+    # Colour limits from finite values only; there may be none when the whole
+    # slice is masked (e.g. NCEP fill-value data).
+    finite = data[np.isfinite(data)]
 
     meta = {
         "x": _axis_info(raw_x, nx),
@@ -1066,8 +1066,8 @@ def extract_slice(
         "units": str(sliced.units),
         "name": sliced.name(),
         "shape": list(data.shape),
-        "vmin": _safe_stat(np.nanmin, 0.0) if data.size else 0.0,
-        "vmax": _safe_stat(np.nanmax, 1.0) if data.size else 1.0,
+        "vmin": float(finite.min()) if finite.size else 0.0,
+        "vmax": float(finite.max()) if finite.size else 1.0,
         "fixed_coords": fixed_coords,
     }
 

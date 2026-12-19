@@ -10,7 +10,7 @@ import logging
 import numpy as np
 from flask import Blueprint, jsonify, request
 
-from viewnc.iris_loader import apply_constraints, error_status, extract_slice
+from viewnc.iris_loader import apply_constraints, error_status, extract_slice, to_float_array
 from viewnc.state import app_state
 
 logger = logging.getLogger(__name__)
@@ -58,8 +58,7 @@ def api_slice():
     try:
         data, meta = extract_slice(app_state["cubes"], cube_index, constraints)
         data = _downsample_slice(data, meta, 512)
-        data_list = [[None if np.isnan(v) else v for v in row] for row in data.tolist()]
-        return jsonify({"data": data_list, "meta": meta})
+        return jsonify({"data": data.tolist(), "meta": meta})
     except Exception as exc:
         logger.exception("Slice failed")
         return jsonify({"error": str(exc)}), error_status(exc)
@@ -108,7 +107,7 @@ def api_timeseries():
                 weights = cosine_latitude_weights(reduced)
             reduced = reduced.collapsed(spatial, ia.MEAN, weights=weights)
 
-        pts = np.ma.filled(np.ma.asarray(reduced.data).astype(float), np.nan).flatten()
+        pts = to_float_array(reduced.data).flatten()
 
         axis_name = "time"
         if reduced.coords("time"):
@@ -123,7 +122,7 @@ def api_timeseries():
         return jsonify({
             "time": t_pts,
             "axis_name": axis_name,
-            "values": [None if np.isnan(v) else float(v) for v in pts],
+            "values": pts.tolist(),
             "units": str(cube.units),
             "name": cube.name(),
             "fixed_coords": fixed_coords,
@@ -158,7 +157,7 @@ def api_stats():
         data, meta = extract_slice(app_state["cubes"], cube_index, constraints)
 
         flat = data.flatten()
-        valid = flat[~np.isnan(flat)]
+        valid = flat[np.isfinite(flat)]
         total = int(flat.size)
         n_valid = int(valid.size)
         n_masked = total - n_valid
