@@ -61,8 +61,8 @@ def api_location_series():
         yi = nearest_index(y_coord, y_val)
 
         series_axis = body.get("series_axis") or None
-        if not extra_coords:
-            # 2-D cube: zonal profile (full longitude row at clicked latitude)
+        if not extra_coords and series_axis != y_coord.name():
+            # 2-D cube: default to the zonal profile at the clicked latitude
             series_axis = x_coord.name()
 
         # ── Spatial series (latitude or longitude profile) ─────────────────────

@@ -136,3 +136,11 @@ def test_infinities_become_null(api):
     assert (s["min"], s["max"], s["mean"]) == (1, 1, 1)
     _strict(api("/api/timeseries", {}))
     _strict(api("/api/location_series", {"x_val": -180, "y_val": 90, "series_axis": "time"}))
+
+
+def test_2d_cube_latitude_profile(api):
+    cube = make_cube(LAT[:, None] + np.zeros((1, LON.size)), lat_coord(), lon_coord())
+    r = api("/api/location_series", {"x_val": 10, "y_val": 40,
+                                     "series_axis": "latitude"}, cubes=cube).get_json()
+    assert r["axis_name"] == "latitude"
+    assert r["axis_values"] == r["values"] == LAT.tolist()
