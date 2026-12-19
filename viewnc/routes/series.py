@@ -20,6 +20,18 @@ logger = logging.getLogger(__name__)
 series_bp = Blueprint("series", __name__)
 
 
+def _points_down(coord) -> bool:
+    """
+    True if a vertical coordinate increases towards the ground or sea floor, so
+    that profiles must be drawn with the axis inverted.
+    """
+    positive = str(coord.attributes.get("positive", "")).lower()   # CF attribute
+    if positive in ("up", "down"):
+        return positive == "down"
+    name = coord.name().lower()
+    return "height" not in name and "altitude" not in name
+
+
 @series_bp.route("/api/location_series", methods=["POST"])
 def api_location_series():
     """
@@ -151,6 +163,7 @@ def api_location_series():
             # Raw numbers behind formatted dates, so exports keep a real axis
             "axis_points":   series_coord.points.tolist(),
             "axis_calendar": series_coord.units.calendar,
+            "axis_points_down": _points_down(series_coord),
             "values":      series_vals,
             "units":       str(cube.units),
             "name":        cube.name(),

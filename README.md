@@ -152,7 +152,7 @@ and choose which dimension to plot along:
 | Axis | What is plotted |
 |---|---|
 | 🕒 **time** | Time series at the clicked (lon, lat) point |
-| 🌡️ **pressure / level** | Vertical profile (Y-axis inverted so surface is at the bottom) |
+| 🌡️ **pressure / level** | Vertical profile (Y-axis inverted for pressure and depth, upright for height) |
 | 🎲 **ensemble** | Series over ensemble members |
 | ↕️ **latitude** | Meridional profile along the clicked longitude |
 | ↔️ **longitude** | Zonal profile along the clicked latitude |

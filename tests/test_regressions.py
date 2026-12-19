@@ -280,3 +280,23 @@ def test_spatial_dimensions_without_coordinates(api):
         r = api("/api/location_series", {"x_val": 3, "y_val": 2, "series_axis": axis,
                                          "constraints": {"time": {"range": [1, 1]}}}).get_json()
         assert r["values"][:3] == want, axis
+
+
+# ── Vertical profile orientation ─────────────────────────────────────────────
+
+@pytest.mark.parametrize("name, units, positive, down", [
+    ("pressure", "hPa", None, True),
+    ("depth", "m", None, True),
+    ("height", "m", None, False),
+    ("altitude", "m", None, False),
+    ("model_level_number", "1", None, True),
+    ("model_level_number", "1", "up", False),
+    ("level", "m", "down", True),
+])
+def test_vertical_axis_direction(api, name, units, positive, down):
+    from iris.coords import DimCoord
+    z = DimCoord([1.0, 2, 3], long_name=name, units=units,
+                 attributes={"positive": positive} if positive else None)
+    cube = make_cube(np.zeros((3, LAT.size, LON.size)), z, lat_coord(), lon_coord())
+    r = api("/api/location_series", {"series_axis": name}, cubes=cube).get_json()
+    assert r["axis_points_down"] is down

@@ -2429,6 +2429,7 @@ async function renderLocSeries(xClick, yClick, meta, xVals, yVals, seriesAxisOve
     win.units = result.units ?? '';
     const _isPressureLike = n => /pressure|level|plev|height|altitude|depth/i.test(n || '');
     win.isVertProfile = _isPressureLike(win.axisName) && typeof result.axis_values[0] === 'number';
+    win.pointsDown = result.axis_points_down ?? true;
   }
 
   const { axisName, axisUnits: aUnits, units, isVertProfile } = win;
@@ -2490,7 +2491,7 @@ async function renderLocSeries(xClick, yClick, meta, xVals, yVals, seriesAxisOve
 
   if (!win.initialized) {
     Plotly.newPlot(win.plotDivId, [newTrace],
-      _locWinLayout(axisName, axisUnits, units, isVertProfile), {
+      _locWinLayout(axisName, axisUnits, units, isVertProfile, win.pointsDown), {
       responsive: true, displaylogo: false,
       modeBarButtonsToRemove: ['lasso2d', 'select2d', 'autoScale2d'],
     });
@@ -2507,9 +2508,9 @@ async function renderLocSeries(xClick, yClick, meta, xVals, yVals, seriesAxisOve
     `${cube.name}  ·  ${axisName}  ·  ${n} location${n > 1 ? 's' : ''}  [click to add]`;
 }
 
-function _locWinLayout(axisName, axisUnits, units, isVertProfile = false) {
+function _locWinLayout(axisName, axisUnits, units, isVertProfile = false, pointsDown = true) {
   // For vertical profiles: series axis (pressure/level) goes on y; value on x.
-  // Pressure increases downward, so invert the y-axis.
+  // Pressure and depth increase downward, so their y-axis is inverted.
   const xTitle = isVertProfile ? units : `${axisName}${axisUnits}`;
   const yTitle = isVertProfile ? `${axisName}${axisUnits}` : units;
   return {
@@ -2537,8 +2538,8 @@ function _locWinLayout(axisName, axisUnits, units, isVertProfile = false) {
       gridcolor: 'rgba(30,40,80,0.07)',
       linecolor: 'rgba(30,40,80,0.15)',
       tickfont: { color: '#475569', size: 10 },
-      // Invert y so high pressure (surface) is at the bottom
-      autorange: isVertProfile ? 'reversed' : true,
+      // Keep the surface at the bottom for pressure, at the top for depth
+      autorange: isVertProfile && pointsDown ? 'reversed' : true,
     },
     margin: { t: 40, b: isVertProfile ? 40 : 65, l: 60, r: 14 },
     autosize: true,
