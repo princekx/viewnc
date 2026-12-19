@@ -721,6 +721,8 @@ def _is_longitude_coord(coord) -> bool:
     """
     if coord is None:
         return False
+    if coord.units.is_convertible("m"):
+        return False   # projected grid in metres, not degrees
     _LON_STANDARD = {
         "longitude", "grid_longitude",
         "projection_x_coordinate",

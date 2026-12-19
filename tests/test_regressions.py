@@ -23,3 +23,15 @@ def test_2d_longitude_profile_matches_plotted_axis(api):
     assert r["x_val"] == -90
     assert r["axis_values"] == sorted(r["axis_values"])
     assert [v % 360 for v in r["axis_values"]] == r["values"]
+
+
+def test_projected_metres_are_not_wrapped_as_longitude(api):
+    from iris.coords import DimCoord
+    x = np.arange(-1000.0, 1001, 500)
+    y = np.arange(3) * 500.0
+    cube = make_cube(x + np.zeros((3, 1)),
+                     DimCoord(y, standard_name="projection_y_coordinate", units="m"),
+                     DimCoord(x, standard_name="projection_x_coordinate", units="m"))
+    r = api("/api/slice", {}, cubes=cube).get_json()
+    assert r["meta"]["x"]["values"] == x.tolist()
+    assert r["data"][0] == x.tolist()
