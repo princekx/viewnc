@@ -203,7 +203,8 @@ function _updateColormapTrigger(name) {
   if (label) label.textContent = CM_DISPLAY_NAMES[name] || name;
 }
 
-function selectColormap(name) {
+/** Set the active colormap without re-plotting. */
+function setColormap(name) {
   const input = document.getElementById('colormap-select');
   if (input) input.value = name;
 
@@ -215,8 +216,11 @@ function selectColormap(name) {
   });
 
   closeColormapDropdown();
+}
 
-  // Trigger re-plot if a plot is active
+/** User picked a colormap: set it and re-plot if a plot is active. */
+function selectColormap(name) {
+  setColormap(name);
   if (STATE.selectedIdx !== null && !$('plot-area').classList.contains('hidden')) {
     plotData();
   }
@@ -421,7 +425,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           // Copy colormap specifically
           const cmap = pDoc.getElementById('colormap-select')?.value;
           if (cmap) {
-            selectColormap(cmap);
+            setColormap(cmap);
           }
 
           STATE.isFirstRenderOfVar = false;
@@ -464,6 +468,7 @@ function initPlotOptionsListeners() {
   };
 
   $('plot-type-select').addEventListener('change', () => {
+    STATE.plotTypeChosen = true;
     updateOptionsBarVisibility();
     triggerReplot();
   });
@@ -688,6 +693,7 @@ function selectVar(idx) {
   STATE.selectedIdx = idx;
   STATE.constraints = {};
   STATE.isFirstRenderOfVar = true;
+  STATE.plotTypeChosen = false;
 
   // Update highlight
   document.querySelectorAll('.var-item').forEach(el => el.classList.remove('selected'));
@@ -1504,34 +1510,35 @@ async function plotData() {
         const isTemp = nameLower.includes('temp') || ['k', 'degc', 'deg_c', 'celsius'].includes((cube.units || '').toLowerCase());
         const isPrecip = nameLower.includes('precip') || nameLower.includes('rain') || nameLower.includes('snow') || nameLower.includes('runoff') || nameLower.includes('flux');
 
+        // Suggest a 2-D type, but never override the user's choice or a 1-D line
+        const suggestType = type => {
+          if (cube.ndim < 2 || STATE.plotTypeChosen) return;
+          plotType = type;
+          $('plot-type-select').value = type;
+          updateOptionsBarVisibility();
+        };
+        const suggestStyle = (cmap, symmetric) => {
+          colormap = cmap;
+          setColormap(cmap);
+          $('symmetric-toggle').checked = symmetric;
+        };
+
         if (min < 0 && max > 0) {
           // Diverging, symmetric, and contour (levels)
-          colormap = 'RdBu_r';
-          selectColormap('RdBu_r');
-          $('symmetric-toggle').checked = true;
-          $('plot-type-select').value = 'contour';
-          plotType = 'contour';
+          suggestStyle('RdBu_r', true);
+          suggestType('contour');
         } else if (isTemp) {
           // Temperature: blue to red (RdBu_r)
-          colormap = 'RdBu_r';
-          selectColormap('RdBu_r');
-          $('symmetric-toggle').checked = false;
-          $('plot-type-select').value = 'heatmap';
-          plotType = 'heatmap';
+          suggestStyle('RdBu_r', false);
+          suggestType('heatmap');
         } else if (isPrecip || (min >= 0 && Math.abs(min) < 1e-5)) {
           // All positive with a minimum of 0 (e.g. precipitation): YlGnBu
-          colormap = 'YlGnBu';
-          selectColormap('YlGnBu');
-          $('symmetric-toggle').checked = false;
-          $('plot-type-select').value = 'heatmap';
-          plotType = 'heatmap';
+          suggestStyle('YlGnBu', false);
+          suggestType('heatmap');
         } else {
           // General default
-          colormap = 'Viridis';
-          selectColormap('Viridis');
-          $('symmetric-toggle').checked = false;
-          $('plot-type-select').value = 'heatmap';
-          plotType = 'heatmap';
+          suggestStyle('Viridis', false);
+          suggestType('heatmap');
         }
       }
       STATE.isFirstRenderOfVar = false;
