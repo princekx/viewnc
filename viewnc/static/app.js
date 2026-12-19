@@ -11,6 +11,7 @@ const STATE = {
   selectedIdx: null,  // currently selected cube index
   constraints: {},    // { coordName: value }
 };
+window.STATE = STATE;  // a top-level const is not a window property; pop-outs read opener.STATE
 
 // Client-side coastline cache (fetched once per resolution)
 const _coastlineCache = {};
