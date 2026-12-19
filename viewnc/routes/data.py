@@ -23,14 +23,18 @@ _coastline_cache: dict = {}
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
-def _maybe_downsample(arr: np.ndarray, max_size: int) -> np.ndarray:
-    """Downsample a 2-D array so neither dimension exceeds *max_size*."""
-    if arr.ndim != 2:
-        return arr
-    r, c = arr.shape
-    sr = max(1, r // max_size)
-    sc = max(1, c // max_size)
-    return arr[::sr, ::sc]
+def _downsample_slice(data: np.ndarray, meta: dict, max_size: int) -> np.ndarray:
+    """
+    Thin a 2-D array to roughly *max_size* points per axis.
+
+    The axis values in *meta* are thinned with the same strides, so the client
+    never has to guess coordinates (which would lose the axis direction).
+    """
+    strides = [max(1, n // max_size) for n in data.shape]
+    for key, step in zip(("y", "x"), strides):
+        meta[key]["values"] = meta[key]["values"][::step]
+        meta[key]["size"] = len(meta[key]["values"])
+    return data[::strides[0], ::strides[1]]
 
 
 # ── Routes ────────────────────────────────────────────────────────────────────
@@ -47,7 +51,7 @@ def api_slice():
 
     try:
         data, meta = extract_slice(app_state["cubes"], cube_index, constraints)
-        data = _maybe_downsample(data, 512)
+        data = _downsample_slice(data, meta, 512)
         data_list = [[None if np.isnan(v) else v for v in row] for row in data.tolist()]
         return jsonify({"data": data_list, "meta": meta})
     except Exception as exc:

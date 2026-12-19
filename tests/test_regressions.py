@@ -35,3 +35,16 @@ def test_projected_metres_are_not_wrapped_as_longitude(api):
     r = api("/api/slice", {}, cubes=cube).get_json()
     assert r["meta"]["x"]["values"] == x.tolist()
     assert r["data"][0] == x.tolist()
+
+
+# ── Downsampling ─────────────────────────────────────────────────────────────
+
+def test_downsampled_axes_follow_the_data(api):
+    lat = np.linspace(90, -90, 1801)
+    lon = np.arange(0, 360, 0.25)
+    cube = make_cube(lat[:, None] + np.zeros((1, lon.size)), lat_coord(lat), lon_coord(lon))
+    r = api("/api/slice", {}, cubes=cube).get_json()
+    ys, xs = r["meta"]["y"]["values"], r["meta"]["x"]["values"]
+    assert (len(ys), len(xs)) == (len(r["data"]), len(r["data"][0]))
+    assert len(ys) < 1801
+    np.testing.assert_allclose([row[0] for row in r["data"]], ys)
