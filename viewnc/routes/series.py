@@ -158,6 +158,9 @@ def api_location_series():
             "axis_name":   series_coord.name(),
             "axis_units":  str(series_coord.units),
             "axis_values": axis_vals,
+            # Raw numbers behind formatted dates, so exports keep a real axis
+            "axis_points":   series_coord.points.tolist(),
+            "axis_calendar": series_coord.units.calendar,
             "values":      series_vals,
             "units":       str(cube.units),
             "name":        cube.name(),

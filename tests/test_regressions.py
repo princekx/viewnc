@@ -163,3 +163,18 @@ def test_series_netcdf_same_point_twice(api):
         data = [v for k, v in ds.variables.items() if k != "time"]
         assert [v[0] for v in data] == [1, 3]
         assert all(v.location.startswith("500 hPa") for v in data)
+
+
+def test_series_netcdf_has_cf_time_axis(api):
+    import iris.coords
+    import netCDF4
+    time = iris.coords.DimCoord(np.arange(24) * 30.0 + 15.25, standard_name="time",
+                                units=__import__("cf_units").Unit("days since 2001-01-01", calendar="360_day"))
+    cube = make_cube(np.zeros((24, LAT.size, LON.size)), time, lat_coord(), lon_coord())
+    s = api("/api/location_series", {"series_axis": "time"}, cubes=cube).get_json()
+    body = _series_body(axis_points=s["axis_points"], axis_calendar=s["axis_calendar"])
+    body["series"] = [{"label": "a", "axis_values": s["axis_values"], "values": s["values"]}]
+    with netCDF4.Dataset("mem", memory=api("/api/export/series_netcdf", body).data) as ds:
+        t = ds["time"]
+        assert (t.units, t.calendar) == ("days since 2001-01-01", "360_day")
+        np.testing.assert_array_equal(t[:], time.points)

@@ -2427,6 +2427,8 @@ async function renderLocSeries(xClick, yClick, meta, xVals, yVals, seriesAxisOve
   if (win.traces.length === 0) {
     win.axisName = result.axis_name ?? 'index';
     win.axisUnits = result.axis_units ?? '';
+    win.axisPoints = result.axis_points ?? null;
+    win.axisCalendar = result.axis_calendar ?? null;
     win.units = result.units ?? '';
     const _isPressureLike = n => /pressure|level|plev|height|altitude|depth/i.test(n || '');
     win.isVertProfile = _isPressureLike(win.axisName) && typeof result.axis_values[0] === 'number';
@@ -2961,6 +2963,8 @@ async function exportAxisNetCDF(axisKey) {
       body: JSON.stringify({
         axis_name: win.axisName ?? 'index',
         axis_units: win.axisUnits ?? '',
+        axis_points: win.axisPoints,
+        axis_calendar: win.axisCalendar,
         units: win.units ?? '',
         name: cube?.name ?? 'variable',
         series: seriesPayload,

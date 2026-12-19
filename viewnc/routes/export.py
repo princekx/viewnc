@@ -214,6 +214,7 @@ def api_export_series_netcdf():
 
     Body JSON: same structure as /api/export/series_csv
         { axis_name, axis_units, units, name, series: [{label, axis_values, values}] }
+    plus, from /api/location_series, axis_points and axis_calendar for time axes.
     """
     body = request.get_json(force=True)
     series_list = body.get("series", [])
@@ -243,7 +244,10 @@ def api_export_series_netcdf():
             except (TypeError, ValueError):
                 return None
 
-        numeric_vals    = [_to_float(v) for v in raw_axis]
+        # Dates arrive as display strings; axis_points holds their raw numbers
+        axis_points = body.get("axis_points") or []
+        calendar    = body.get("axis_calendar")
+        numeric_vals    = [_to_float(v) for v in (axis_points if len(axis_points) == n else raw_axis)]
         axis_is_numeric = all(v is not None for v in numeric_vals)
 
         with tempfile.NamedTemporaryFile(suffix=".nc", delete=False) as tmp:
@@ -263,6 +267,10 @@ def api_export_series_netcdf():
                 ax[:] = numeric_vals
                 if axis_units:
                     ax.units = axis_units
+                if calendar:
+                    ax.calendar = calendar
+                if axis_name == "time":
+                    ax.standard_name = "time"
                 ax.long_name = axis_name
             else:
                 ax = ds.createVariable(dim_name, "i4", (dim_name,))
@@ -292,6 +300,8 @@ def api_export_series_netcdf():
                 ax[:] = numeric_vals if axis_is_numeric else list(range(n))
                 if axis_units:
                     ax.units = axis_units
+                if calendar and axis_is_numeric:
+                    ax.calendar = calendar
                 for i, s in enumerate(series_list):
                     raw_label = s.get("label", f"series_{i}")
                     values    = s.get("values", [])
