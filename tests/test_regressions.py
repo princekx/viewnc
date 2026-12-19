@@ -242,3 +242,16 @@ def test_single_longitude_is_not_transposed(api):
     r = api("/api/slice", {}, cubes=cube).get_json()
     assert r["data"] == [[v] for v in LAT]
     assert (r["meta"]["x"]["values"], len(r["meta"]["y"]["values"])) == ([10], LAT.size)
+
+
+# ── File browser ─────────────────────────────────────────────────────────────
+
+def test_browse_file_path_and_broken_link(api, tmp_path):
+    f = tmp_path / "a.nc"
+    f.touch()
+    (tmp_path / "dangling.nc").symlink_to(tmp_path / "missing")
+    for path in (tmp_path, f, tmp_path / "missing" / "deeper"):
+        r = api(f"/api/browse?path={path}")
+        assert r.status_code == 200
+        assert r.get_json()["path"] == str(tmp_path.resolve())
+        assert [x["name"] for x in r.get_json()["files"]] == ["a.nc"]

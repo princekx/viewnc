@@ -45,10 +45,9 @@ def api_browse():
     )
     p = Path(raw).resolve()
 
-    if not p.exists() or not p.is_dir():
-        # Fall back to the closest existing parent
-        while not p.exists() and p != p.parent:
-            p = p.parent
+    # Fall back to the closest existing directory
+    while not p.is_dir() and p != p.parent:
+        p = p.parent
 
     dirs, files = [], []
     try:
@@ -57,7 +56,7 @@ def api_browse():
                 continue
             try:
                 stat = entry.stat()
-            except PermissionError:
+            except OSError:   # unreadable, or a dangling symlink
                 continue
             if entry.is_dir():
                 dirs.append({"name": entry.name, "path": str(entry), "mtime": stat.st_mtime})
