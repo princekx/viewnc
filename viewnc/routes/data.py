@@ -10,7 +10,7 @@ import logging
 import numpy as np
 from flask import Blueprint, jsonify, request
 
-from viewnc.iris_loader import extract_slice
+from viewnc.iris_loader import error_status, extract_slice
 from viewnc.state import app_state
 
 logger = logging.getLogger(__name__)
@@ -56,7 +56,7 @@ def api_slice():
         return jsonify({"data": data_list, "meta": meta})
     except Exception as exc:
         logger.exception("Slice failed")
-        return jsonify({"error": str(exc)}), 500
+        return jsonify({"error": str(exc)}), error_status(exc)
 
 
 @data_bp.route("/api/timeseries", methods=["POST"])
@@ -99,7 +99,7 @@ def api_timeseries():
         })
     except Exception as exc:
         logger.exception("Timeseries failed")
-        return jsonify({"error": str(exc)}), 500
+        return jsonify({"error": str(exc)}), error_status(exc)
 
 
 @data_bp.route("/api/stats", methods=["POST"])
@@ -163,7 +163,7 @@ def api_stats():
 
     except Exception as exc:
         logger.exception("Stats failed")
-        return jsonify({"error": str(exc)}), 500
+        return jsonify({"error": str(exc)}), error_status(exc)
 
 
 @data_bp.route("/api/coastlines")
@@ -211,4 +211,4 @@ def api_coastlines():
 
     except Exception as exc:
         logger.exception("Coastlines failed")
-        return jsonify({"error": str(exc)}), 500
+        return jsonify({"error": str(exc)}), error_status(exc)

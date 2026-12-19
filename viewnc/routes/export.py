@@ -10,7 +10,7 @@ import logging
 import numpy as np
 from flask import Blueprint, jsonify, request, send_file, Response
 
-from viewnc.iris_loader import apply_constraints, extract_slice
+from viewnc.iris_loader import apply_constraints, error_status, extract_slice
 from viewnc.state import app_state
 
 logger = logging.getLogger(__name__)
@@ -83,7 +83,7 @@ def api_export_csv():
         )
     except Exception as exc:
         logger.exception("CSV export failed")
-        return jsonify({"error": str(exc)}), 500
+        return jsonify({"error": str(exc)}), error_status(exc)
 
 
 @export_bp.route("/api/export/netcdf", methods=["POST"])
@@ -123,7 +123,7 @@ def api_export_netcdf():
         )
     except Exception as exc:
         logger.exception("NetCDF export failed")
-        return jsonify({"error": str(exc)}), 500
+        return jsonify({"error": str(exc)}), error_status(exc)
 
 
 @export_bp.route("/api/export/series_csv", methods=["POST"])
@@ -192,7 +192,7 @@ def api_export_series_csv():
         )
     except Exception as exc:
         logger.exception("Series CSV export failed")
-        return jsonify({"error": str(exc)}), 500
+        return jsonify({"error": str(exc)}), error_status(exc)
 
 
 @export_bp.route("/api/export/series_netcdf", methods=["POST"])
@@ -301,4 +301,4 @@ def api_export_series_netcdf():
 
     except Exception as exc:
         logger.exception("Series NetCDF export failed")
-        return jsonify({"error": str(exc)}), 500
+        return jsonify({"error": str(exc)}), error_status(exc)

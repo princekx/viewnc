@@ -62,3 +62,16 @@ def test_netcdf_export_applies_date_filter(api, cube4d):
     r = api("/api/export/netcdf", {"constraints": _jja(0, 23)}, cubes=cube4d)
     with netCDF4.Dataset("mem", memory=r.data) as ds:
         assert float(ds["v"][0, 0]) == 7000
+
+
+@pytest.mark.parametrize("path", ["slice", "stats", "export/csv", "export/netcdf"])
+@pytest.mark.parametrize("rng", [(0, 2), (0, 0)])
+def test_filter_matching_nothing_is_an_error(api, cube4d, path, rng):
+    r = api(f"/api/{path}", {"constraints": _jja(*rng)}, cubes=cube4d)
+    assert r.status_code == 400
+    assert "Jun, Jul, Aug" in r.get_json()["error"]
+
+
+def test_filter_matching_single_step(api, cube4d):
+    r = api("/api/stats", {"constraints": _jja(6, 6)}, cubes=cube4d).get_json()
+    assert r["min"] == 7000

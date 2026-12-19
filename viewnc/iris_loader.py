@@ -751,6 +751,19 @@ def _is_longitude_coord(coord) -> bool:
     return False
 
 
+_MONTH_ABBR = ["", "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+               "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+
+class DateFilterError(ValueError):
+    """The year/month/day filter cannot be honoured for the selected range."""
+
+
+def error_status(exc: Exception) -> int:
+    """HTTP status for *exc*: 400 when the request itself cannot be satisfied."""
+    return 400 if isinstance(exc, DateFilterError) else 500
+
+
 def apply_constraints(cube, constraints: dict[str, Any]) -> tuple[Any, list[dict]]:
     """
     Reduce *cube* to at most 2 dimensions using the UI's slider constraints.
@@ -829,16 +842,27 @@ def apply_constraints(cube, constraints: dict[str, Any]) -> tuple[Any, list[dict
                                 keep_mask &= np.array([d.day   in day_filter   for d in dates])
                             if keep_mask.any():
                                 keep_indices = np.where(keep_mask)[0]
-                                sub_dim_idx  = sub.coord_dims(sub_coord)[0]
                                 sel_slices   = tuple(
-                                    keep_indices if i == sub_dim_idx else slice(None)
+                                    keep_indices if i == dim_idx else slice(None)
                                     for i in range(sub.ndim)
                                 )
                                 sub = sub[sel_slices]
                         except Exception as tf_exc:
-                            logger.warning(
-                                "Temporal filter for %s failed: %s; using full range",
-                                coord_name, tf_exc,
+                            raise DateFilterError(
+                                f"Could not apply the date filter to {coord_name}: {tf_exc}"
+                            ) from tf_exc
+                        if not keep_mask.any():
+                            wanted = [", ".join(map(str, sorted(year_filter)))] if year_filter else []
+                            if month_filter:
+                                wanted.append(", ".join(
+                                    _MONTH_ABBR[m] for m in sorted(month_filter) if 1 <= m <= 12))
+                            if day_filter:
+                                wanted.append("day " + ", ".join(map(str, sorted(day_filter))))
+                            raise DateFilterError(
+                                f"No {coord_name} steps between {_fmt_date(dates[0])} and "
+                                f"{_fmt_date(dates[-1])} match the date filter "
+                                f"({'; '.join(wanted)}). Widen the Start/End range or "
+                                "change the filter."
                             )
 
                 # Collapse with processor
@@ -853,9 +877,6 @@ def apply_constraints(cube, constraints: dict[str, Any]) -> tuple[Any, list[dict
                     )]
 
                 # Record fixed coord info for the title
-                _MONTH_ABBR = ['', 'Jan','Feb','Mar','Apr','May','Jun',
-                               'Jul','Aug','Sep','Oct','Nov','Dec']
-                month_filter = spec.get("months") if isinstance(spec, dict) else None
                 if lo_idx == hi_idx:
                     raw_val = pts[lo_idx]
                     if _is_time_coord(coord):
@@ -874,8 +895,6 @@ def apply_constraints(cube, constraints: dict[str, Any]) -> tuple[Any, list[dict
                     })
                 else:
                     # Build a compact filter suffix for the title strip
-                    _MONTH_ABBR = ['','Jan','Feb','Mar','Apr','May','Jun',
-                                   'Jul','Aug','Sep','Oct','Nov','Dec']
                     year_filter  = spec.get("years")  if isinstance(spec, dict) else None
                     month_filter = spec.get("months") if isinstance(spec, dict) else None
                     day_filter   = spec.get("days")   if isinstance(spec, dict) else None
@@ -927,6 +946,8 @@ def apply_constraints(cube, constraints: dict[str, Any]) -> tuple[Any, list[dict
                     "index": int(np.argmin(np.abs(pts - value))),
                     "total": int(len(pts)),
                 })
+        except DateFilterError:
+            raise   # never fall back to unfiltered data
         except Exception as exc:
             logger.warning("Constraint on %s=%s failed: %s", coord_name, spec, exc)
 

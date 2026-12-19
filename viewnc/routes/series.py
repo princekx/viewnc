@@ -11,7 +11,7 @@ import logging
 import numpy as np
 from flask import Blueprint, jsonify, request
 
-from viewnc.iris_loader import extract_slice, nearest_index
+from viewnc.iris_loader import error_status, extract_slice, nearest_index
 from viewnc.state import app_state, loc_series_cache
 
 logger = logging.getLogger(__name__)
@@ -171,4 +171,4 @@ def api_location_series():
 
     except Exception as exc:
         logger.exception("Location series failed")
-        return jsonify({"error": str(exc)}), 500
+        return jsonify({"error": str(exc)}), error_status(exc)

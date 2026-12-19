@@ -792,6 +792,18 @@ function updateNavStepBadge() {
   if (next) next.style.opacity = cur === tot ? '0.35' : '';
 }
 
+/** True when index `idx` of a time dimension passes the active year/month/day filter. */
+function _stepMatchesFilter(dimName, idx) {
+  const { years, months, days } = STATE.constraints[dimName] || {};
+  if (!years && !months && !days) return true;
+  const cube = STATE.cubes.find(c => c.index === STATE.selectedIdx);
+  const m = String(cube?.dim_coords.find(c => c.name === dimName)?.values?.[idx])
+    .match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return true;
+  return (!years || years.includes(+m[1])) && (!months || months.includes(+m[2]))
+    && (!days || days.includes(+m[3]));
+}
+
 /**
  * Step the chosen navigation dimension by +1 or -1 and re-plot.
  * @param {number} direction  -1 (backward) or +1 (forward)
@@ -808,8 +820,10 @@ async function stepPlot(direction) {
 
   const maxIdx = parseInt(slo.max);
   const curIdx = parseInt(slo.value);
-  const newIdx = Math.max(0, Math.min(maxIdx, curIdx + direction));
-  if (newIdx === curIdx) return;   // already at boundary
+  // With a date filter active, skip over the steps it excludes
+  let newIdx = curIdx + direction;
+  while (newIdx >= 0 && newIdx <= maxIdx && !_stepMatchesFilter(dimName, newIdx)) newIdx += direction;
+  if (newIdx < 0 || newIdx > maxIdx) return;   // at boundary, or no further match
 
   // Move both range handles to the new single-point position
   slo.value = newIdx;
