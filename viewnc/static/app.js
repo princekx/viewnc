@@ -955,13 +955,12 @@ async function stepRender() {
       return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
     });
 
-    // Zonal trace is at index n-2, meridional at n-1 in the full trace list
-    const gd = $('plotly-div');
-    const n = gd._fullData?.length ?? 0;
-    if (n >= 2) {
-      Plotly.restyle('plotly-div', { x: [zonalMean], y: [yVals] }, [n - 2]);
-      Plotly.restyle('plotly-div', { x: [xVals], y: [meridionalMean] }, [n - 1]);
-    }
+    // Look traces up by name: click markers are appended after them
+    const shown = $('plotly-div').data || [];
+    const zi = shown.findIndex(t => t.name === 'Zonal mean');
+    const mi = shown.findIndex(t => t.name === 'Meridional mean');
+    if (zi >= 0) Plotly.restyle('plotly-div', { x: [zonalMean], y: [yVals] }, [zi]);
+    if (mi >= 0) Plotly.restyle('plotly-div', { x: [xVals], y: [meridionalMean] }, [mi]);
   }
 
   // ── Update Plotly title in-place (dim info) ──────────────────────────────
