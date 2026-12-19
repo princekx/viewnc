@@ -255,3 +255,28 @@ def test_browse_file_path_and_broken_link(api, tmp_path):
         assert r.status_code == 200
         assert r.get_json()["path"] == str(tmp_path.resolve())
         assert [x["name"] for x in r.get_json()["files"]] == ["a.nc"]
+
+
+# ── Dimensions without coordinates ───────────────────────────────────────────
+
+def test_leading_dimension_without_coordinate(api, tmp_path):
+    data = np.arange(3)[:, None, None] * 100.0 + LAT[:, None] + np.zeros((1, 1, LON.size))
+    path = _save(make_cube(data, None, lat_coord(), lon_coord()), tmp_path / "a.nc")
+    meta = api("/api/load", {"filepath": path}).get_json()["cubes"][0]
+    names = [c["name"] for c in meta["dim_coords"]]
+    assert names == ["dim_0", "latitude", "longitude"]
+    r = api("/api/slice", {"constraints": {"dim_0": {"range": [2, 2]}}}).get_json()
+    assert r["data"][0][0] == 290
+    r = api("/api/location_series", {"x_val": -90, "y_val": 40, "series_axis": "dim_0"}).get_json()
+    assert r["values"] == [40, 140, 240]
+
+
+def test_spatial_dimensions_without_coordinates(api):
+    data = np.arange(24)[:, None, None] * 100.0 + np.arange(5)[:, None] * 10 + np.arange(6)
+    cube = make_cube(data, time_coord())
+    meta = api("/api/slice", {"constraints": {"time": {"range": [1, 1]}}}, cubes=cube).get_json()["meta"]
+    assert (meta["x"]["name"], meta["y"]["name"]) == ("x_index", "y_index")
+    for axis, want in (("time", [23, 123, 223]), ("x_index", [120, 121, 122]), ("y_index", [103, 113, 123])):
+        r = api("/api/location_series", {"x_val": 3, "y_val": 2, "series_axis": axis,
+                                         "constraints": {"time": {"range": [1, 1]}}}).get_json()
+        assert r["values"][:3] == want, axis

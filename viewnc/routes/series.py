@@ -10,8 +10,9 @@ import logging
 
 import numpy as np
 from flask import Blueprint, jsonify, request
+from iris.coords import DimCoord
 
-from viewnc.iris_loader import error_status, extract_slice, nearest_index, to_float_array
+from viewnc.iris_loader import error_status, extract_slice, nearest_index, plot_axes, to_float_array
 from viewnc.state import app_state, loc_series_cache
 
 logger = logging.getLogger(__name__)
@@ -43,16 +44,16 @@ def api_location_series():
 
     try:
         cube        = app_state["cubes"][cube_index]
-        dim_coords  = list(cube.dim_coords)
-
         if cube.ndim < 2:
             return jsonify({"error": "Cube has fewer than 2 dimensions"}), 400
 
-        # Identify spatial (last 2) and extra coords
-        spatial_coords = dim_coords[-2:]   # (y, x)
-        extra_coords   = dim_coords[:-2]   # everything before spatial
-
-        y_coord, x_coord = spatial_coords
+        # Spatial axes are the last 2 dimensions, extra coords everything before
+        x_coord, y_coord = plot_axes(cube, app_state["cubes"])
+        if x_coord is None or x_coord.ndim != 1:
+            x_coord = DimCoord(np.arange(cube.shape[-1]), long_name="x_index")
+        if y_coord is None or y_coord.ndim != 1:
+            y_coord = DimCoord(np.arange(cube.shape[-2]), long_name="y_index")
+        extra_coords = [c for c in cube.dim_coords if cube.coord_dims(c)[0] < cube.ndim - 2]
 
         # Find nearest grid indices for clicked location
         xpts = x_coord.points
@@ -107,21 +108,17 @@ def api_location_series():
         else:
             series_coord = extra_coords[-1]
 
-        # Build indexing tuple: fix all extra dims except the series dim
-        idx_tuple = []
-        for fc in dim_coords:
-            if fc.name() in (y_coord.name(), x_coord.name()):
-                idx_tuple.append(slice(None))
-            elif fc.name() == series_coord.name():
-                idx_tuple.append(slice(None))
+        # Build indexing tuple: the clicked point, and every other extra dim fixed
+        idx_tuple = [0] * (cube.ndim - 2) + [yi, xi]
+        for fc in extra_coords:
+            dim = cube.coord_dims(fc)[0]
+            if fc.name() == series_coord.name():
+                idx_tuple[dim] = slice(None)
             else:
                 c_spec  = constraints.get(fc.name(), {})
                 lo      = (c_spec.get("range") or [None])[0]
                 n_pts   = len(fc.points)
-                fix_idx = int(lo) if (lo is not None and 0 <= int(lo) < n_pts) else n_pts // 2
-                idx_tuple.append(fix_idx)
-
-        sliced = cube[tuple(idx_tuple)]
+                idx_tuple[dim] = int(lo) if (lo is not None and 0 <= int(lo) < n_pts) else n_pts // 2
 
         # ── Cache check ────────────────────────────────────────────────────────
         _ckey = (
@@ -133,15 +130,8 @@ def api_location_series():
         if _ckey in loc_series_cache:
             return jsonify(loc_series_cache[_ckey])
 
-        # Clamp spatial indices to the sliced cube shape
-        ny_raw, nx_raw = sliced.shape[-2], sliced.shape[-1]
-        yi_c = min(yi, ny_raw - 1)
-        xi_c = min(xi, nx_raw - 1)
-
-        # Vectorised extraction — single disk read for lazy cubes
-        sliced_idx = tuple(slice(None) for _ in range(sliced.ndim - 2)) + (yi_c, xi_c)
-        sliced_pt  = sliced[sliced_idx]
-        series_vals = to_float_array(sliced_pt.data).flatten().tolist()
+        # Single small disk read for lazy cubes
+        series_vals = to_float_array(cube[tuple(idx_tuple)].data).tolist()
 
         # Format axis labels (time-aware)
         from viewnc.iris_loader import _is_time_coord, _fmt_date

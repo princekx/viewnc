@@ -579,9 +579,26 @@ def load_files(paths: str | list[str] | Path | list[Path]) -> iris.cube.CubeList
     # Merge cubes that share the same variable name but differ only in scalar
     # coordinates (e.g. pressure levels in GRIB2 or time across multiple files).
     merged_cubes = _merge_cubelist(all_cubes)
+    for cube in merged_cubes:
+        _name_anonymous_dims(cube)
     logger.info("After merging all files: %d cube(s)", len(merged_cubes))
 
     return merged_cubes
+
+
+def _name_anonymous_dims(cube) -> None:
+    """
+    Give leading dimensions without a coordinate a plain index ("dim_0", …).
+
+    Sliders, the axis picker and exports address dimensions by coordinate name.
+    The last two dimensions are left alone: plot_axes() finds labels for them.
+    """
+    from iris.coords import DimCoord
+
+    for dim in range(cube.ndim - 2):
+        if not cube.coords(dimensions=dim, dim_coords=True):
+            index = DimCoord(np.arange(cube.shape[dim]), long_name=f"dim_{dim}", units="1")
+            cube.add_dim_coord(index, dim)
 
 
 def load_file(path: str | Path) -> iris.cube.CubeList:
@@ -996,6 +1013,29 @@ def apply_constraints(
     return sliced, fixed_coords
 
 
+def plot_axes(cube, cubes: "iris.cube.CubeList | None" = None):
+    """
+    Return (x, y) coordinates for the last two dimensions of *cube*.
+
+    Dimensions without a dim coord fall back to matching auxiliary coords or
+    sibling 1-D variables; either result may still be None.
+    """
+    def dim_coord(dim):
+        found = cube.coords(dimensions=dim, dim_coords=True) if dim >= 0 else []
+        return found[0] if found else None
+
+    nx = cube.shape[-1] if cube.ndim >= 1 else 1
+    ny = cube.shape[-2] if cube.ndim >= 2 else 1
+    x, y = dim_coord(cube.ndim - 1), dim_coord(cube.ndim - 2)
+    if x is None or y is None:
+        sx, sy = _find_spatial_coords(cube, cubes)
+        if x is None and sx is not None and sx.points.size == nx:
+            x = sx
+        if y is None and sy is not None and sy.points.size == ny:
+            y = sy
+    return x, y
+
+
 def extract_slice(
     cubes: "iris.cube.CubeList",
     cube_index: int,
@@ -1029,18 +1069,7 @@ def extract_slice(
     # ── Build axis metadata ──────────────────────────────────────────────────
     ny, nx = data.shape
 
-    # First try dim_coords for x and y
-    dim_coords = sliced.dim_coords
-    raw_x = dim_coords[-1] if len(dim_coords) >= 1 else None
-    raw_y = dim_coords[-2] if len(dim_coords) >= 2 else None
-
-    # If dim_coords didn't give us spatial info, try named spatial coords + sibling cubes
-    if raw_x is None or raw_y is None:
-        sx, sy = _find_spatial_coords(sliced, cubes)
-        if raw_x is None and sx is not None and sx.points.size == nx:
-            raw_x = sx
-        if raw_y is None and sy is not None and sy.points.size == ny:
-            raw_y = sy
+    raw_x, raw_y = plot_axes(sliced, cubes)
 
     # ── Longitude normalisation (GRIB2 0-360 → -180/180) ────────────────────
     # GRIB/GRIB2 files store longitudes as 0–360.  When iris exposes them in
@@ -1066,11 +1095,11 @@ def extract_slice(
         except Exception as _lon_exc:
             logger.debug("Longitude normalisation skipped: %s", _lon_exc)
 
-    def _axis_info(coord, fallback_size: int) -> dict:
+    def _axis_info(coord, fallback_size: int, fallback_name: str) -> dict:
         if coord is None or coord.points.ndim > 1:
             # No coord found – return a plain integer index axis
             return {
-                "name": "index",
+                "name": fallback_name,
                 "units": "",
                 "values": list(range(fallback_size)),
                 "min": 0,
@@ -1092,8 +1121,8 @@ def extract_slice(
     finite = data[np.isfinite(data)]
 
     meta = {
-        "x": _axis_info(raw_x, nx),
-        "y": _axis_info(raw_y, ny),
+        "x": _axis_info(raw_x, nx, "x_index"),
+        "y": _axis_info(raw_y, ny, "y_index"),
         "units": str(sliced.units),
         "name": sliced.name(),
         "shape": list(data.shape),
