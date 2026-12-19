@@ -422,7 +422,9 @@ def _merge_cubelist(cubes: "iris.cube.CubeList") -> "iris.cube.CubeList":
     2. For groups with > 1 member, attempt ``CubeList(group).merge()``.
        • On success  → replace the group with the merged cube(s).
        • On failure  → keep the originals and log a warning.
-    3. Single-member groups are passed through unchanged.
+    3. Cubes that continue each other along an existing dimension (files split
+       by time) are then concatenated.
+    4. Single-member groups are passed through unchanged.
 
     The returned CubeList is re-indexed so ``cube.index`` remains consistent
     with the CubeList position used by the rest of the app.
@@ -459,15 +461,43 @@ def _merge_cubelist(cubes: "iris.cube.CubeList") -> "iris.cube.CubeList":
                     "Merged %d '%s' cube(s) → %d cube(s) (gained level/time dim)",
                     n_in, name, n_out,
                 )
-            merged.extend(result)
         except Exception as exc:
             logger.debug(
                 "Could not merge %d '%s' cube(s): %s — keeping originals",
                 len(group), name, exc,
             )
-            merged.extend(group)
+            result = CubeList(group)
+
+        merged.extend(_concatenate(name, result))
 
     return CubeList(merged)
+
+
+# Attributes that differ between the files of one dataset without meaning that
+# the data are different.  Anything else (experiment, model, …) keeps cubes apart.
+_PER_FILE_ATTRS = ("history", "creation_date", "date_created", "tracking_id", "NCO", "CDO")
+
+
+def _concatenate(name: str, cubes: "iris.cube.CubeList") -> "iris.cube.CubeList":
+    """Join cubes that continue each other along a dimension (e.g. one file per year)."""
+    from iris.cube import CubeList
+
+    if len(cubes) < 2:
+        return cubes
+    try:
+        stripped = CubeList(c.copy() for c in cubes)
+        for attr in _PER_FILE_ATTRS:
+            if len({str(c.attributes.get(attr)) for c in stripped}) > 1:
+                for c in stripped:
+                    c.attributes.pop(attr, None)
+        joined = stripped.concatenate()
+    except Exception as exc:
+        logger.debug("Could not concatenate '%s' cubes: %s", name, exc)
+        return cubes
+    if len(joined) == len(cubes):
+        return cubes
+    logger.info("Concatenated %d '%s' cube(s) → %d", len(cubes), name, len(joined))
+    return joined
 
 
 def resolve_paths(path_input: str | list[str] | Path | list[Path]) -> list[Path]:

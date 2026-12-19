@@ -186,3 +186,35 @@ def test_netcdf_exports_leave_no_temp_files(api, cube4d, tmp_path, monkeypatch):
     assert api("/api/export/netcdf", {"constraints": FIRST}, cubes=cube4d).status_code == 200
     assert api("/api/export/series_netcdf", _series_body()).status_code == 200
     assert list(tmp_path.iterdir()) == []
+
+
+# ── Loading files ────────────────────────────────────────────────────────────
+
+def _save(cube, path):
+    import iris
+    iris.save(cube, str(path))
+    return str(path)
+
+
+def _monthly(start, stop, **attrs):
+    t = np.arange(start, stop) * 30.0
+    cube = make_cube(t[:, None, None] + np.zeros((1, LAT.size, LON.size)),
+                     time_coord(t), lat_coord(), lon_coord())
+    cube.attributes.update(attrs)
+    return cube
+
+
+def test_time_split_files_become_one_variable(tmp_path):
+    from viewnc.iris_loader import load_files
+    _save(_monthly(12, 24, history="second", tracking_id="b"), tmp_path / "a.nc")
+    _save(_monthly(0, 12, history="first", tracking_id="a"), tmp_path / "b.nc")
+    (cube,) = load_files(str(tmp_path / "*.nc"))
+    assert cube.shape[0] == 24
+    np.testing.assert_array_equal(cube.data[:, 0, 0], np.arange(24) * 30.0)
+
+
+def test_different_experiments_are_not_joined(tmp_path):
+    from viewnc.iris_loader import load_files
+    _save(_monthly(0, 12, experiment_id="historical"), tmp_path / "a.nc")
+    _save(_monthly(12, 24, experiment_id="ssp585"), tmp_path / "b.nc")
+    assert len(load_files(str(tmp_path / "*.nc"))) == 2

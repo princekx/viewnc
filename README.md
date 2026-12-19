@@ -104,6 +104,13 @@ into a proper dimension. 17 single-level `specific_humidity` cubes become
 **one** cube of shape `(17, lat, lon)` with a `pressure` dim-coord and a  
 level slider.
 
+**Files split by time:**
+
+When several files are opened together, variables that continue each other  
+along a dimension (e.g. one file per year) are joined into one variable.  
+Per-file attributes such as `history` may differ; differences in any other  
+attribute (experiment, model, …) keep the variables separate.
+
 **Longitude normalisation:**
 
 GRIB/GRIB2 files store longitude as 0–360°. viewnc detects this and  
