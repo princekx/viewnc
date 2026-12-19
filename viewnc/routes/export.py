@@ -5,8 +5,12 @@ Blueprint: ``export_bp``
 """
 from __future__ import annotations
 
+import io
 import logging
+import os
 import re
+import tempfile
+from contextlib import contextmanager
 
 import numpy as np
 from flask import Blueprint, jsonify, request, send_file, Response
@@ -17,6 +21,18 @@ from viewnc.state import app_state
 logger = logging.getLogger(__name__)
 
 export_bp = Blueprint("export", __name__)
+
+
+@contextmanager
+def _temp_nc_path():
+    """Yield a path for a temporary NetCDF file that is deleted afterwards."""
+    with tempfile.TemporaryDirectory(prefix="viewnc_") as tmp_dir:
+        yield os.path.join(tmp_dir, "export.nc")
+
+
+def _read_bytes(path: str) -> io.BytesIO:
+    with open(path, "rb") as fh:
+        return io.BytesIO(fh.read())
 
 
 @export_bp.route("/api/export/csv", methods=["POST"])
@@ -50,7 +66,6 @@ def api_export_csv():
         cube_units = meta.get("units", "")
 
         def _generate():
-            import io
             buf    = io.StringIO()
             writer = csv.writer(buf)
 
@@ -103,21 +118,19 @@ def api_export_netcdf():
     constraints = body.get("constraints", {})
 
     try:
-        import tempfile
         import iris
 
         cube      = app_state["cubes"][cube_index]
         sliced, _ = apply_constraints(cube, constraints)
 
-        with tempfile.NamedTemporaryFile(suffix=".nc", delete=False) as tmp:
-            tmp_path = tmp.name
-
-        iris.save(sliced, tmp_path)
+        with _temp_nc_path() as tmp_path:
+            iris.save(sliced, tmp_path)
+            content = _read_bytes(tmp_path)
 
         safe_name = (cube.name() or "slice").replace(" ", "_").replace("/", "-")
         filename  = f"viewnc_{safe_name}.nc"
         return send_file(
-            tmp_path,
+            content,
             mimetype="application/x-netcdf",
             as_attachment=True,
             download_name=filename,
@@ -150,7 +163,7 @@ def api_export_series_csv():
         return jsonify({"error": "No series data provided"}), 400
 
     try:
-        import csv, io
+        import csv
 
         axis_name  = body.get("axis_name",  "index")
         axis_units = body.get("axis_units", "")
@@ -227,8 +240,6 @@ def api_export_series_netcdf():
     var_name   = body.get("name",       "variable")
 
     try:
-        import tempfile, os
-
         try:
             import netCDF4 as _nc
             _backend = "netCDF4"
@@ -250,70 +261,70 @@ def api_export_series_netcdf():
         numeric_vals    = [_to_float(v) for v in (axis_points if len(axis_points) == n else raw_axis)]
         axis_is_numeric = all(v is not None for v in numeric_vals)
 
-        with tempfile.NamedTemporaryFile(suffix=".nc", delete=False) as tmp:
-            tmp_path = tmp.name
+        with _temp_nc_path() as tmp_path:
+            if _backend == "netCDF4":
+                ds = _nc.Dataset(tmp_path, "w", format="NETCDF4")
+                ds.title       = f"viewnc location series: {var_name}"
+                ds.Conventions = "CF-1.8"
+                ds.source      = "viewnc"
 
-        if _backend == "netCDF4":
-            ds = _nc.Dataset(tmp_path, "w", format="NETCDF4")
-            ds.title       = f"viewnc location series: {var_name}"
-            ds.Conventions = "CF-1.8"
-            ds.source      = "viewnc"
-
-            dim_name = axis_name.replace(" ", "_")
-            ds.createDimension(dim_name, n)
-
-            if axis_is_numeric:
-                ax = ds.createVariable(dim_name, "f8", (dim_name,))
-                ax[:] = numeric_vals
-                if axis_units:
-                    ax.units = axis_units
-                if calendar:
-                    ax.calendar = calendar
-                if axis_name == "time":
-                    ax.standard_name = "time"
-                ax.long_name = axis_name
-            else:
-                ax = ds.createVariable(dim_name, "i4", (dim_name,))
-                ax[:] = list(range(n))
-                ax.long_name = axis_name
-                ax.labels    = ",".join(str(v) for v in raw_axis)
-
-            for i, s in enumerate(series_list):
-                raw_label = s.get("label", f"series_{i}")
-                vname = _unique_var_name(raw_label, ds.variables)
-                values = s.get("values", [])
-                v      = ds.createVariable(vname, "f8", (dim_name,), fill_value=np.nan)
-                v[:]      = [float(x) if x is not None else np.nan for x in values]
-                v.units    = data_units
-                v.location = raw_label
-                v.long_name = f"{var_name} at {raw_label}"
-
-            ds.close()
-
-        else:
-            from scipy.io import netcdf_file
-            with netcdf_file(tmp_path, "w") as ds:
-                ds.title   = f"viewnc location series: {var_name}"
-                dim_name   = axis_name.replace(" ", "_") or "index"
+                dim_name = axis_name.replace(" ", "_")
                 ds.createDimension(dim_name, n)
-                ax    = ds.createVariable(dim_name, "f", (dim_name,))
-                ax[:] = numeric_vals if axis_is_numeric else list(range(n))
-                if axis_units:
-                    ax.units = axis_units
-                if calendar and axis_is_numeric:
-                    ax.calendar = calendar
+
+                if axis_is_numeric:
+                    ax = ds.createVariable(dim_name, "f8", (dim_name,))
+                    ax[:] = numeric_vals
+                    if axis_units:
+                        ax.units = axis_units
+                    if calendar:
+                        ax.calendar = calendar
+                    if axis_name == "time":
+                        ax.standard_name = "time"
+                    ax.long_name = axis_name
+                else:
+                    ax = ds.createVariable(dim_name, "i4", (dim_name,))
+                    ax[:] = list(range(n))
+                    ax.long_name = axis_name
+                    ax.labels    = ",".join(str(v) for v in raw_axis)
+
                 for i, s in enumerate(series_list):
                     raw_label = s.get("label", f"series_{i}")
-                    values    = s.get("values", [])
-                    v         = ds.createVariable(f"loc_{i}", "f", (dim_name,))
+                    vname = _unique_var_name(raw_label, ds.variables)
+                    values = s.get("values", [])
+                    v      = ds.createVariable(vname, "f8", (dim_name,), fill_value=np.nan)
                     v[:]      = [float(x) if x is not None else np.nan for x in values]
-                    v.units   = data_units
+                    v.units    = data_units
                     v.location = raw_label
+                    v.long_name = f"{var_name} at {raw_label}"
+
+                ds.close()
+
+            else:
+                from scipy.io import netcdf_file
+                with netcdf_file(tmp_path, "w") as ds:
+                    ds.title   = f"viewnc location series: {var_name}"
+                    dim_name   = axis_name.replace(" ", "_") or "index"
+                    ds.createDimension(dim_name, n)
+                    ax    = ds.createVariable(dim_name, "f", (dim_name,))
+                    ax[:] = numeric_vals if axis_is_numeric else list(range(n))
+                    if axis_units:
+                        ax.units = axis_units
+                    if calendar and axis_is_numeric:
+                        ax.calendar = calendar
+                    for i, s in enumerate(series_list):
+                        raw_label = s.get("label", f"series_{i}")
+                        values    = s.get("values", [])
+                        v         = ds.createVariable(f"loc_{i}", "f", (dim_name,))
+                        v[:]      = [float(x) if x is not None else np.nan for x in values]
+                        v.units   = data_units
+                        v.location = raw_label
+
+            content = _read_bytes(tmp_path)
 
         safe_name = var_name.replace(" ", "_").replace("/", "-")
         filename  = f"viewnc_{safe_name}_{axis_name}_series.nc"
         return send_file(
-            tmp_path,
+            content,
             mimetype="application/x-netcdf",
             as_attachment=True,
             download_name=filename,

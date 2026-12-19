@@ -178,3 +178,11 @@ def test_series_netcdf_has_cf_time_axis(api):
         t = ds["time"]
         assert (t.units, t.calendar) == ("days since 2001-01-01", "360_day")
         np.testing.assert_array_equal(t[:], time.points)
+
+
+def test_netcdf_exports_leave_no_temp_files(api, cube4d, tmp_path, monkeypatch):
+    import tempfile
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    assert api("/api/export/netcdf", {"constraints": FIRST}, cubes=cube4d).status_code == 200
+    assert api("/api/export/series_netcdf", _series_body()).status_code == 200
+    assert list(tmp_path.iterdir()) == []
