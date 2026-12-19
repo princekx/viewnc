@@ -10,7 +10,7 @@ import logging
 import numpy as np
 from flask import Blueprint, jsonify, request, send_file, Response
 
-from viewnc.iris_loader import extract_slice
+from viewnc.iris_loader import apply_constraints, extract_slice
 from viewnc.state import app_state
 
 logger = logging.getLogger(__name__)
@@ -104,66 +104,9 @@ def api_export_netcdf():
     try:
         import tempfile
         import iris
-        import iris.analysis as _ia
-        from viewnc.iris_loader import _safe_constraint, _PROCESSORS
 
-        cube   = app_state["cubes"][cube_index]
-        sliced = cube
-
-        for coord_name, spec in constraints.items():
-            if spec is None:
-                continue
-            if isinstance(spec, dict):
-                val_range = spec.get("range")
-                scalar    = spec.get("value")
-                processor = spec.get("processor", "mean")
-            else:
-                val_range = None
-                scalar    = spec
-                processor = "mean"
-            try:
-                coord = sliced.coord(coord_name)
-                if coord.ndim != 1:
-                    continue
-                pts = coord.points
-                if val_range is not None:
-                    lo_idx  = max(0, min(int(val_range[0]), len(pts) - 1))
-                    hi_idx  = max(lo_idx, min(int(val_range[1]), len(pts) - 1))
-                    try:
-                        dim_idx = sliced.coord_dims(coord)[0]
-                    except Exception:
-                        continue
-                    idx_slices = tuple(
-                        slice(lo_idx, hi_idx + 1) if i == dim_idx else slice(None)
-                        for i in range(sliced.ndim)
-                    )
-                    sub      = sliced[idx_slices]
-                    analyser = _PROCESSORS.get(processor, _ia.MEAN)
-                    try:
-                        sliced = sub.collapsed(coord_name, analyser)
-                    except Exception:
-                        sliced = sub[tuple(
-                            0 if i == dim_idx else slice(None)
-                            for i in range(sub.ndim)
-                        )]
-                else:
-                    value      = float(scalar) if scalar is not None else float(pts[0])
-                    constraint = _safe_constraint(sliced, coord_name, value)
-                    result     = sliced.extract(constraint)
-                    if result is None:
-                        dim_idx = sliced.coord_dims(coord)[0]
-                        idx     = int(np.argmin(np.abs(pts - value)))
-                        sliced  = sliced[tuple(
-                            idx if i == dim_idx else slice(None)
-                            for i in range(sliced.ndim)
-                        )]
-                    else:
-                        sliced = result
-            except Exception as exc:
-                logger.warning("NetCDF constraint on %s failed: %s", coord_name, exc)
-
-        while sliced.ndim > 2:
-            sliced = sliced[0]
+        cube      = app_state["cubes"][cube_index]
+        sliced, _ = apply_constraints(cube, constraints)
 
         with tempfile.NamedTemporaryFile(suffix=".nc", delete=False) as tmp:
             tmp_path = tmp.name

@@ -751,32 +751,16 @@ def _is_longitude_coord(coord) -> bool:
     return False
 
 
-def extract_slice(
-    cubes: "iris.cube.CubeList",
-    cube_index: int,
-    constraints: dict[str, Any],
-) -> tuple[np.ndarray, dict]:
+def apply_constraints(cube, constraints: dict[str, Any]) -> tuple[Any, list[dict]]:
     """
-    Extract a 2-D slice from a cube for plotting.
+    Reduce *cube* to at most 2 dimensions using the UI's slider constraints.
 
-    Parameters
-    ----------
-    cubes       : CubeList from load_file()
-    cube_index  : which cube to slice
-    constraints : dict mapping coord name → {
-                    "value": scalar (for point selection),
-                    OR
-                    "range": [lo, hi],  (for range-based collapse)
-                    "processor": "mean"|"std"|"min"|"max"|"sum"|...
-                  }
+    Shared by plotting, statistics and every export so they always agree.
+    See :func:`extract_slice` for the format of *constraints*.
 
-    Returns
-    -------
-    data   : 2-D numpy array  (y, x)
-    meta   : dict with axis labels and value ranges
+    Returns the reduced (still lazy) cube and a list describing what each
+    reduced coordinate was fixed to, for use in titles.
     """
-    cube = cubes[cube_index]
-
     # ── Apply constraints (scalar or range-collapse) ────────────────────────
     sliced = cube
     # Track what was fixed for each extra dimension (for title display)
@@ -949,6 +933,37 @@ def extract_slice(
     # ── Collapse any remaining extra dims to get to 2D ──────────────────────
     while sliced.ndim > 2:
         sliced = sliced[0]   # take first index of leading dimension
+
+    return sliced, fixed_coords
+
+
+def extract_slice(
+    cubes: "iris.cube.CubeList",
+    cube_index: int,
+    constraints: dict[str, Any],
+) -> tuple[np.ndarray, dict]:
+    """
+    Extract a 2-D slice from a cube for plotting.
+
+    Parameters
+    ----------
+    cubes       : CubeList from load_file()
+    cube_index  : which cube to slice
+    constraints : dict mapping coord name → {
+                    "value": scalar (for point selection),
+                    OR
+                    "range": [lo, hi],  (for range-based collapse)
+                    "processor": "mean"|"std"|"min"|"max"|"sum"|...
+                  }
+
+    Returns
+    -------
+    data   : 2-D numpy array  (y, x)
+    meta   : dict with axis labels and value ranges
+    """
+    cube = cubes[cube_index]
+
+    sliced, fixed_coords = apply_constraints(cube, constraints)
 
     data = np.ma.filled(np.atleast_2d(sliced.data.squeeze()), np.nan).astype(float)
 

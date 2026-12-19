@@ -48,3 +48,17 @@ def test_downsampled_axes_follow_the_data(api):
     assert (len(ys), len(xs)) == (len(r["data"]), len(r["data"][0]))
     assert len(ys) < 1801
     np.testing.assert_allclose([row[0] for row in r["data"]], ys)
+
+
+# ── Date filters ─────────────────────────────────────────────────────────────
+
+def _jja(lo, hi):
+    return {"time": {"range": [lo, hi], "processor": "mean", "months": [6, 7, 8]},
+            "pressure": {"range": [0, 0]}}
+
+
+def test_netcdf_export_applies_date_filter(api, cube4d):
+    import netCDF4
+    r = api("/api/export/netcdf", {"constraints": _jja(0, 23)}, cubes=cube4d)
+    with netCDF4.Dataset("mem", memory=r.data) as ds:
+        assert float(ds["v"][0, 0]) == 7000
