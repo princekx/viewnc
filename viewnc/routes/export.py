@@ -6,6 +6,7 @@ Blueprint: ``export_bp``
 from __future__ import annotations
 
 import logging
+import re
 
 import numpy as np
 from flask import Blueprint, jsonify, request, send_file, Response
@@ -195,6 +196,17 @@ def api_export_series_csv():
         return jsonify({"error": str(exc)}), error_status(exc)
 
 
+def _unique_var_name(label: str, taken) -> str:
+    """Turn a legend label into a valid NetCDF variable name not in *taken*."""
+    safe = re.sub(r"[^0-9A-Za-z]+", "_", label.replace(".", "p").replace("°", "")).strip("_")
+    base = name = f"loc_{safe}"[:60]
+    n = 2
+    while name in taken:
+        name = f"{base}_{n}"
+        n += 1
+    return name
+
+
 @export_bp.route("/api/export/series_netcdf", methods=["POST"])
 def api_export_series_netcdf():
     """
@@ -260,9 +272,7 @@ def api_export_series_netcdf():
 
             for i, s in enumerate(series_list):
                 raw_label = s.get("label", f"series_{i}")
-                safe  = (raw_label.replace("(", "").replace(")", "")
-                         .replace(",", "").replace(" ", "_").replace(".", "p"))
-                vname  = f"loc_{i}" if len(safe) > 40 else safe
+                vname = _unique_var_name(raw_label, ds.variables)
                 values = s.get("values", [])
                 v      = ds.createVariable(vname, "f8", (dim_name,), fill_value=np.nan)
                 v[:]      = [float(x) if x is not None else np.nan for x in values]

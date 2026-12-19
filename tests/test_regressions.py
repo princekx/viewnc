@@ -144,3 +144,22 @@ def test_2d_cube_latitude_profile(api):
                                      "series_axis": "latitude"}, cubes=cube).get_json()
     assert r["axis_name"] == "latitude"
     assert r["axis_values"] == r["values"] == LAT.tolist()
+
+
+# ── Series export ────────────────────────────────────────────────────────────
+
+def _series_body(**extra):
+    s = {"label": "500 hPa · 40.00°N 90.00°E", "axis_values": ["2001-01-15", "2001-02-15"],
+         "values": [1, None]}
+    return {"axis_name": "time", "axis_units": "days since 2001-01-01", "units": "K",
+            "name": "t", "series": [s, dict(s, values=[3, 4])], **extra}
+
+
+def test_series_netcdf_same_point_twice(api):
+    import netCDF4
+    r = api("/api/export/series_netcdf", _series_body())
+    assert r.status_code == 200, r.data
+    with netCDF4.Dataset("mem", memory=r.data) as ds:
+        data = [v for k, v in ds.variables.items() if k != "time"]
+        assert [v[0] for v in data] == [1, 3]
+        assert all(v.location.startswith("500 hPa") for v in data)
