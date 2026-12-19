@@ -15,10 +15,16 @@ setup(
         ]
     },
     install_requires=[
+        "scitools-iris>=3.0",
         "flask>=3.0",
-        "bokeh>=3.0",
         "numpy",
+        "cartopy",
+        "netCDF4",
     ],
+    extras_require={
+        "grib": ["iris-grib", "eccodes"],
+        "test": ["pytest"],
+    },
     entry_points={
         "console_scripts": [
             "viewnc=viewnc.cli:main",

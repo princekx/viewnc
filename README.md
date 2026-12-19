@@ -13,8 +13,8 @@ powered by Python `iris` and `Plotly.js`.
 # Install (once)
 pip install -e /path/to/viewnc
 
-# GRIB/GRIB2 support — install extra dependencies
-pip install iris-grib eccodes
+# GRIB/GRIB2 support — install with the optional extra
+pip install -e "/path/to/viewnc[grib]"
 
 # Open a file directly — browser opens automatically
 viewnc /path/to/data.nc
@@ -200,14 +200,13 @@ To ensure high performance even with multi-gigabyte files on remote network shar
 
 | Package | Purpose |
 |---|---|
-| `iris >= 3` | Climate data loading and slicing |
+| `scitools-iris >= 3` | Climate data loading and slicing |
 | `flask >= 3` | Lightweight web server |
 | `numpy` | Array operations |
 | `cartopy` | Natural Earth coastline geometries |
-| `matplotlib` | Iris back-end (required by iris) |
 | `iris-grib` *(optional)* | GRIB / GRIB2 format support |
 | `eccodes` *(optional)* | ECMWF GRIB codec (required by iris-grib) |
-| `netCDF4` *(optional)* | NetCDF4 series export (falls back to `scipy`) |
+| `netCDF4` | NetCDF4 reading and series export |
 
 Frontend: **Plotly.js 2.35** (CDN), **Google Fonts** (Inter, JetBrains Mono).
 
@@ -245,5 +244,9 @@ cd viewnc
 pip install -e .
 
 # Optional: GRIB/GRIB2 support
-pip install iris-grib eccodes
+pip install -e ".[grib]"
+
+# Run the tests
+pip install -e ".[test]"
+pytest
 ```
