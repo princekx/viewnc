@@ -333,15 +333,12 @@ async function loadFile() {
 
     _loadCount++;
     STATE.cubes = data.cubes;
-    STATE.selectedIdx = null;
-    STATE.constraints = {};
+    resetSelection();
 
     renderVarList();
     renderCubeCards();
     $('welcome-screen').classList.add('hidden');
     $('cube-info').classList.remove('hidden');
-    $('plot-area').classList.add('hidden');
-    $('plot-btn').disabled = true;
 
     // Auto-expand Variables panel so the user can see what loaded
     expandPanel('panel-vars');
@@ -2742,16 +2739,24 @@ function closeModal(e) {
 
 // ── Plot utilities ────────────────────────────────────────────────────────────
 function closePlot() {
+  resetSelection();
+  // Back to the overview of the loaded file (or the welcome screen without one)
+  $('cube-info').classList.toggle('hidden', STATE.cubes.length === 0);
+  $('welcome-screen').classList.toggle('hidden', STATE.cubes.length > 0);
+}
+
+/** Deselect the variable and hide everything that belongs to it. */
+function resetSelection() {
   STATE.selectedIdx = null;
+  STATE.constraints = {};
   document.querySelectorAll('.var-item').forEach(el => el.classList.remove('selected'));
-  const sliders = $('dim-sliders');
-  if (sliders) sliders.innerHTML = '';
-  const cards = $('cube-cards');
-  if (cards) cards.innerHTML = '';
+  clearLocSeries();
+  $('dim-sliders').innerHTML = '';
+  $('panel-dims').style.display = 'none';
+  $('panel-cube-shape').style.display = 'none';
   $('plot-area').classList.add('hidden');
   $('stats-bar').classList.add('hidden');
-  $('cube-info').classList.remove('hidden');
-  $('welcome-screen').classList.remove('hidden');
+  $('plot-btn').disabled = true;
 }
 function downloadPlot() { Plotly.downloadImage('plotly-div', { format: 'png', scale: 2, filename: 'viewnc_plot' }); }
 
