@@ -3050,7 +3050,10 @@ function closeBrowser(e) {
   }
 }
 
+let _browseSeq = 0;   // number of the latest listing request
+
 async function browserNav(path) {
+  const seq = ++_browseSeq;
   $('browser-status').textContent = 'Loading…';
   BROWSER.selectedFile = null;
   $('browser-select-btn').disabled = true;
@@ -3060,6 +3063,7 @@ async function browserNav(path) {
       ? `/api/browse?path=${encodeURIComponent(path)}`
       : '/api/browse';
     const data = await apiFetch(url);
+    if (seq !== _browseSeq) return;   // a newer folder was requested meanwhile
 
     BROWSER.currentPath = data.path;
     BROWSER.allDirs = data.dirs;
@@ -3076,6 +3080,7 @@ async function browserNav(path) {
     $('browser-status').textContent =
       `${nd} folder${nd !== 1 ? 's' : ''} · ${nf} data file${nf !== 1 ? 's' : ''}`;
   } catch (err) {
+    if (seq !== _browseSeq) return;
     $('browser-status').textContent = 'Error: ' + err.message;
   }
 }
