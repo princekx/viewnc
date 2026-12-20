@@ -812,9 +812,20 @@ class DateFilterError(ValueError):
     """The year/month/day filter cannot be honoured for the selected range."""
 
 
+class CubeIndexError(IndexError):
+    """The requested variable does not exist in the loaded file."""
+
+
+def select_cube(cubes, index: int):
+    """Return cubes[index], rejecting negative indices instead of wrapping around."""
+    if not 0 <= index < len(cubes):
+        raise CubeIndexError(f"Cube index {index} out of range (0 to {len(cubes) - 1})")
+    return cubes[index]
+
+
 def error_status(exc: Exception) -> int:
     """HTTP status for *exc*: 400 when the request itself cannot be satisfied."""
-    return 400 if isinstance(exc, DateFilterError) else 500
+    return 400 if isinstance(exc, (DateFilterError, CubeIndexError)) else 500
 
 
 def apply_constraints(
@@ -1060,7 +1071,7 @@ def extract_slice(
     data   : 2-D numpy array  (y, x)
     meta   : dict with axis labels and value ranges
     """
-    cube = cubes[cube_index]
+    cube = select_cube(cubes, cube_index)
 
     sliced, fixed_coords = apply_constraints(cube, constraints)
 

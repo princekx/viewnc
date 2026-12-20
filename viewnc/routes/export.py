@@ -15,7 +15,12 @@ from contextlib import contextmanager
 import numpy as np
 from flask import Blueprint, jsonify, request, send_file, Response
 
-from viewnc.iris_loader import apply_constraints, error_status, extract_slice
+from viewnc.iris_loader import (
+    apply_constraints,
+    error_status,
+    extract_slice,
+    select_cube,
+)
 from viewnc.state import app_state
 
 logger = logging.getLogger(__name__)
@@ -54,7 +59,7 @@ def api_export_csv():
         import csv
 
         data, meta = extract_slice(app_state["cubes"], cube_index, constraints)
-        cube = app_state["cubes"][cube_index]
+        cube = select_cube(app_state["cubes"], cube_index)
 
         ny, nx = data.shape
         x_vals  = meta["x"].get("values") or list(range(nx))
@@ -120,7 +125,7 @@ def api_export_netcdf():
     try:
         import iris
 
-        cube      = app_state["cubes"][cube_index]
+        cube      = select_cube(app_state["cubes"], cube_index)
         sliced, _ = apply_constraints(cube, constraints)
 
         with _temp_nc_path() as tmp_path:

@@ -12,7 +12,14 @@ import numpy as np
 from flask import Blueprint, jsonify, request
 from iris.coords import DimCoord
 
-from viewnc.iris_loader import error_status, extract_slice, nearest_index, plot_axes, to_float_array
+from viewnc.iris_loader import (
+    error_status,
+    extract_slice,
+    nearest_index,
+    plot_axes,
+    select_cube,
+    to_float_array,
+)
 from viewnc.state import app_state, loc_series_cache
 
 logger = logging.getLogger(__name__)
@@ -55,7 +62,7 @@ def api_location_series():
     constraints = body.get("constraints", {})
 
     try:
-        cube        = app_state["cubes"][cube_index]
+        cube        = select_cube(app_state["cubes"], cube_index)
         if cube.ndim < 2:
             return jsonify({"error": "Cube has fewer than 2 dimensions"}), 400
 

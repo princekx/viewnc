@@ -10,7 +10,13 @@ import logging
 import numpy as np
 from flask import Blueprint, jsonify, request
 
-from viewnc.iris_loader import apply_constraints, error_status, extract_slice, to_float_array
+from viewnc.iris_loader import (
+    apply_constraints,
+    error_status,
+    extract_slice,
+    select_cube,
+    to_float_array,
+)
 from viewnc.state import app_state
 
 logger = logging.getLogger(__name__)
@@ -84,7 +90,7 @@ def api_timeseries():
         import iris.analysis as ia
         from iris.analysis.cartography import cosine_latitude_weights
 
-        cube = app_state["cubes"][cube_index]
+        cube = select_cube(app_state["cubes"], cube_index)
         spatial = [c.name() for c in cube.dim_coords if c.name() in _SPATIAL_NAMES]
         spatial_dims = {cube.coord_dims(name)[0] for name in spatial}
         extra_dims = [d for d in range(cube.ndim) if d not in spatial_dims]

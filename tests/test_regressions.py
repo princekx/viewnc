@@ -300,3 +300,14 @@ def test_vertical_axis_direction(api, name, units, positive, down):
     cube = make_cube(np.zeros((3, LAT.size, LON.size)), z, lat_coord(), lon_coord())
     r = api("/api/location_series", {"series_axis": name}, cubes=cube).get_json()
     assert r["axis_points_down"] is down
+
+
+# ── Invalid requests ─────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("path", ["slice", "stats", "timeseries", "location_series",
+                                  "export/csv", "export/netcdf"])
+@pytest.mark.parametrize("index", [-1, 1, 999])
+def test_cube_index_out_of_range(api, cube4d, path, index):
+    r = api(f"/api/{path}", {"cube_index": index}, cubes=cube4d)
+    assert r.status_code == 400
+    assert "out of range" in r.get_json()["error"]
