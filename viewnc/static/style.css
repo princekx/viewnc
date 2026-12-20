@@ -89,6 +89,10 @@ body {
   gap: 8px;
 }
 
+#menu-toggle {
+  margin-right: 8px;
+}
+
 .logo-icon {
   font-size: 1.4rem;
 }
@@ -117,24 +121,152 @@ body {
 }
 
 /* ── Sidebar ── */
+/* A floating panel.  Docked: the main area leaves room for it.  Dragged away or
+   on narrow windows it lies on top; hidden: the main area gets the full width. */
 .sidebar {
+  position: fixed;
+  top: calc(var(--header-h) + 12px);
+  left: 12px;
   width: var(--sidebar-w);
-  min-width: var(--sidebar-w);
+  max-width: calc(100vw - 24px);
+  max-height: calc(100vh - var(--header-h) - 24px);
   background: var(--bg-surface);
-  border-right: 1px solid var(--border);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
   display: flex;
   flex-direction: column;
-  height: calc(100vh - var(--header-h));
-  position: sticky;
-  top: var(--header-h);
+  overflow: hidden;
+  z-index: 90;
+}
+
+body.menu-hidden .sidebar {
+  display: none;
+}
+
+.content {
+  margin-left: calc(var(--sidebar-w) + 12px);
+}
+
+body.menu-hidden .content,
+body.menu-floating .content {
+  margin-left: 0;
+}
+
+@media (max-width: 900px) {
+  .content {
+    margin-left: 0;
+  }
+}
+
+.menu-handle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 8px 8px 14px;
+  border-bottom: 1px solid var(--border);
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.menu-handle:active {
+  cursor: grabbing;
+}
+
+.menu-grip {
+  color: var(--text-muted);
+}
+
+.menu-title {
+  flex: 1;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+body:not(.menu-floating) #menu-dock {
+  display: none;
+}
+
+/* ── Plot button ── */
+.plot-action {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 14px;
+  border: none;
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: #fff;
+  font-family: inherit;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35);
+  transition: background var(--transition), box-shadow var(--transition);
+}
+
+.plot-action:hover:not(:disabled) {
+  background: #1d4ed8;
+}
+
+.plot-action:focus-visible {
+  outline: 3px solid var(--accent-glow);
+  outline-offset: 2px;
+}
+
+.plot-action:disabled {
+  background: var(--bg-active);
+  color: var(--text-secondary);
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+/* The plot on screen no longer matches the settings */
+.plot-action.stale {
+  background: #c2410c;
+  box-shadow: 0 4px 14px rgba(194, 65, 12, 0.4);
+}
+
+.plot-action.stale:hover:not(:disabled) {
+  background: #9a3412;
+}
+
+.plot-action-label {
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.plot-action-sub {
+  max-width: 100%;
+  font-size: 0.72rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plot-action-sub:empty {
+  display: none;
+}
+
+#plot-btn-toolbar {
+  display: none;
+  width: auto;
+  min-height: 34px;
+  padding: 0 18px;
+}
+
+body.menu-hidden #plot-btn-toolbar {
+  display: flex;
 }
 
 .sidebar-scrollable {
-  flex: 1;
+  flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 12px 10px 40px 10px;
+  padding: 12px 10px;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -142,7 +274,7 @@ body {
 }
 
 .sidebar-footer {
-  padding: 10px 10px 12px 10px;
+  padding: 10px;
   border-top: 1px solid var(--border);
   background: var(--bg-surface);
   display: flex;

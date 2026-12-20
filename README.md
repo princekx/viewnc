@@ -178,11 +178,12 @@ To ensure high performance even with multi-gigabyte files on remote network shar
 1. Launch `viewnc` — the browser opens automatically.
 2. Click **📁** to browse the filesystem, or paste a file path and press **Load**.
 3. Click a variable card (or an entry in the **Variables** panel) to explore it; its controls open on the left. **☰ All variables** brings the cards back.
-4. Use the **Dimension Sliders** to pick a time step or pressure level.
-5. Choose a **Plot Type** and **Colormap**, then click **Plot**.
-6. Toggle **Coastlines** on/off; select resolution and line colour.
-7. **Click on the plot** to open the Axis Picker and plot a location series.
-8. Use the **◀ ▶** frame buttons to step through the chosen dimension.
+4. The menu on the left floats: drag it by its top bar, hide it with **✕ Hide** (or **☰ Menu** in the header) for a full-width plot, double-click the bar to dock it again.
+5. Use the **Dimension Sliders** to pick a time step or pressure level.
+6. Choose a **Plot Type** and **Colormap**, then click **▶ Plot** at the bottom of the menu. It turns orange when the plot no longer matches the settings.
+7. Toggle **Coastlines** on/off; select resolution and line colour.
+8. **Click on the plot** to open the Axis Picker and plot a location series.
+9. Use the **◀ ▶** frame buttons to step through the chosen dimension.
 
 ---
 

@@ -383,7 +383,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       $('welcome-screen').classList.add('hidden');
       $('cube-info').classList.remove('hidden');
       $('plot-area').classList.add('hidden');
-      $('plot-btn').disabled = true;
       expandPanel('panel-vars');
       setStatus(`${data.cubes.length} cube(s) loaded`, 'ok');
 
@@ -708,7 +707,8 @@ function selectVar(idx) {
   $('plotly-div').classList.add('hidden');
   $('welcome-screen').classList.add('hidden');
 
-  $('plot-btn').disabled = false;
+  _drawnKey = null;
+  updatePlotButton();
 
   // Auto-configure plot type and coastlines based on the last 2 dimensions
   autoConfigurePlot(cube);
@@ -900,6 +900,7 @@ async function stepRender() {
   if (prevBtn) prevBtn.disabled = true;
   if (nextBtn) nextBtn.disabled = true;
 
+  const settings = _settingsKey();
   let result;
   try {
     result = await apiFetch('/api/slice', {
@@ -966,6 +967,7 @@ async function stepRender() {
 
   // ── Update title bar (step info) ─────────────────────────────────────────
   updateSliceTitle(cube, meta);
+  markDrawn(settings);
 
   // ── Refresh stats non-blocking ────────────────────────────────────────────
   fetchAndRenderStats();
@@ -1045,6 +1047,7 @@ function renderCubeCards(filepath) {
 /** Select a variable from its card and open its controls in the left sidebar. */
 function exploreVar(idx) {
   selectVar(idx);
+  toggleMenu(true);
   expandPanel('panel-vars');
   // Variables without sliders still get a panel describing their dimensions
   const hasSliders = $('panel-dims').style.display !== 'none';
@@ -1454,6 +1457,7 @@ function buildDimSliders(cube) {
 
       updateSelectionSummary(cube);
       updateNavStepBadge();
+      updatePlotButton();
     }
 
     // After a filter change, make sure the range actually contains matching steps:
@@ -1564,6 +1568,7 @@ async function plotData() {
     return;
   }
 
+  const settings = _settingsKey();
   showLoading('Extracting slice…');
   try {
     const payload = {
@@ -1628,7 +1633,8 @@ async function plotData() {
       STATE.isFirstRenderOfVar = false;
     }
 
-    render2D(result.data, result.meta, plotType, colormap);
+    await render2D(result.data, result.meta, plotType, colormap);
+    markDrawn(settings);
   } catch (err) {
     alert('Plot error: ' + err.message);
   } finally {
@@ -2161,38 +2167,8 @@ async function render2D(data, meta, plotType, colormap) {
     fetchAndRenderStats();
   }
 
-  // ── Post-render colorbar correction ────────────────────────────────────────
-  // Skipped when marginal panels are on (domain layout changes internal geometry).
-  // When scaleanchor is active (geographic plots), Plotly compresses the axis
-  // area to maintain aspect ratio.  Read the actual rendered axis pixel height
-  // and restyle the colorbar so it matches exactly.
-  if (!showMarginals) await nextFrame();
-  try {
-    if (!showMarginals) {
-      const gd = $('plotly-div');
-      const fl = gd._fullLayout;
-      const actualAxisH = fl?.yaxis?._length;   // rendered axis height in px
-      const totalH = fl?.height;                 // total figure height in px
-      const axisOffset = fl?.yaxis?._offset;     // px from bottom of paper to axis bottom
-      if (actualAxisH && totalH && axisOffset != null) {
-        const corrLen = actualAxisH / totalH;
-        const corrY = (axisOffset + actualAxisH / 2) / totalH;
-        const styleUpdate = {};
-        const traceIndices = [];
-        traces.forEach((t, i) => {
-          if (t.colorbar) {
-            styleUpdate[`colorbar.len`] = corrLen;
-            styleUpdate[`colorbar.y`] = corrY;
-            traceIndices.push(i);
-          }
-        });
-        if (traceIndices.length) {
-          Plotly.restyle('plotly-div', styleUpdate, traceIndices);
-        }
-      }
-    }
-  } catch (_) { /* best-effort */ }
-
+  await nextFrame();
+  fitColorbar();
 
   // ── Click-to-series listener (only for 2D plot types) ──────────────────
   if (plotType === 'heatmap' || plotType === 'contour') {
@@ -2210,6 +2186,24 @@ async function render2D(data, meta, plotType, colormap) {
   } else {
     $('plotly-div').classList.remove('click-enabled');
   }
+}
+
+/**
+ * Make the colorbar exactly as tall as the drawn map.  With a locked aspect
+ * ratio Plotly shrinks the axes inside the plot area, so read their real size.
+ * Marginal panels use a fixed domain layout and need no correction.
+ */
+function fitColorbar() {
+  const gd = $('plotly-div');
+  const size = gd?._fullLayout?._size;
+  const ya = gd?._fullLayout?.yaxis;
+  if (!size?.h || !ya?._length || gd.data.some(t => t.name === 'Zonal mean')) return;
+  const idx = gd.data.findIndex(t => t.colorbar);
+  if (idx < 0) return;
+  Plotly.restyle(gd, {
+    'colorbar.len': ya._length / size.h,
+    'colorbar.y': 1 - (ya._offset - size.t + ya._length / 2) / size.h,
+  }, [idx]);
 }
 
 // ── Axis Picker Modal ────────────────────────────────────────────────────────
@@ -2693,6 +2687,7 @@ function _removeAllClickMarkers() {
 // Drag & resize is now attached per-window in _attachDragResize() above.
 
 async function plotTimeSeries(idx) {
+  const settings = _settingsKey();
   showLoading('Computing spatial mean…');
   try {
     const result = await apiFetch('/api/timeseries', {
@@ -2770,6 +2765,7 @@ async function plotTimeSeries(idx) {
     await nextFrame();
     Plotly.newPlot('plotly-div', traces, layout, { responsive: true, displaylogo: false });
     _zoomCache.shown = 'timeseries';
+    markDrawn(settings);
     await nextFrame();
     Plotly.relayout('plotly-div', { height: getPlotHeight() });
     Plotly.Plots.resize('plotly-div');
@@ -2845,7 +2841,8 @@ function resetSelection() {
   $('panel-cube-shape').style.display = 'none';
   $('plot-area').classList.add('hidden');
   $('stats-bar').classList.add('hidden');
-  $('plot-btn').disabled = true;
+  _drawnKey = null;
+  updatePlotButton();
 }
 function downloadPlot() { Plotly.downloadImage('plotly-div', { format: 'png', scale: 2, filename: 'viewnc_plot' }); }
 
@@ -3081,14 +3078,101 @@ async function exportAxisNetCDF(axisKey) {
   }
 }
 
-window.addEventListener('resize', () => {
-  if ($('plot-area').classList.contains('hidden')) return;
+/** Refit the plot after the window or the space next to the menu changed. */
+async function refitPlot() {
+  const gd = $('plotly-div');
+  if (!gd._fullLayout || $('plot-area').classList.contains('hidden') || gd.classList.contains('hidden')) return;
   try {
-    Plotly.relayout('plotly-div', { height: getPlotHeight() });
+    // Explicit width too: once a height is set, Plotly stops auto-sizing
+    await Plotly.relayout(gd, { width: gd.clientWidth, height: getPlotHeight() });
+    fitColorbar();
   } catch (_) {
-    // Ignore during rapid resize before plot initialization.
+    // Superseded by a newer resize or re-plot
   }
-});
+}
+window.addEventListener('resize', refitPlot);
+
+// ── Floating menu ─────────────────────────────────────────────────────────────
+
+/** Show or hide the menu; without an argument, switch. */
+function toggleMenu(show = document.body.classList.contains('menu-hidden')) {
+  document.body.classList.toggle('menu-hidden', !show);
+  $('menu-toggle').setAttribute('aria-expanded', String(show));
+  refitPlot();
+}
+
+/** Return a dragged menu to its place at the left. */
+function dockMenu() {
+  document.body.classList.remove('menu-floating');
+  $('sidebar').style.cssText = '';
+  refitPlot();
+}
+
+/** Move the menu, keeping its handle on screen and below the page header. */
+function _placeMenu(left, top) {
+  const menu = $('sidebar');
+  const minTop = document.querySelector('.header').offsetHeight + 4;
+  left = Math.max(4, Math.min(left, window.innerWidth - menu.offsetWidth - 4));
+  top = Math.max(minTop, Math.min(top, window.innerHeight - 160));
+  menu.style.left = `${left}px`;
+  menu.style.top = `${top}px`;
+  menu.style.maxHeight = `${window.innerHeight - top - 12}px`;
+}
+
+(function initMenuDrag() {
+  const handle = $('menu-handle');
+  const menu = $('sidebar');
+  let start = null;   // pointer and menu position when the drag began
+
+  handle.addEventListener('pointerdown', e => {
+    if (e.button !== 0 || e.target.closest('button')) return;
+    const rect = menu.getBoundingClientRect();
+    start = { x: e.clientX, y: e.clientY, left: rect.left, top: rect.top };
+    handle.setPointerCapture(e.pointerId);
+  });
+  handle.addEventListener('pointermove', e => {
+    if (!start) return;
+    const dx = e.clientX - start.x, dy = e.clientY - start.y;
+    if (!document.body.classList.contains('menu-floating')) {
+      if (Math.hypot(dx, dy) < 5) return;   // a click, not a drag
+      document.body.classList.add('menu-floating');
+      refitPlot();
+    }
+    _placeMenu(start.left + dx, start.top + dy);
+  });
+  ['pointerup', 'pointercancel'].forEach(type => handle.addEventListener(type, () => { start = null; }));
+  handle.addEventListener('dblclick', e => { if (!e.target.closest('button')) dockMenu(); });
+  window.addEventListener('resize', () => {
+    if (document.body.classList.contains('menu-floating')) _placeMenu(menu.offsetLeft, menu.offsetTop);
+  });
+})();
+
+// ── Plot button state ─────────────────────────────────────────────────────────
+
+/** Identifies the selected variable and slider settings. */
+const _settingsKey = () => `${_loadCount}::${STATE.selectedIdx}::${JSON.stringify(STATE.constraints)}`;
+let _drawnKey = null;   // settings of the plot on screen
+
+/** Enable the Plot buttons and flag them when the plot on screen is out of date. */
+function updatePlotButton() {
+  const cube = STATE.cubes.find(c => c.index === STATE.selectedIdx);
+  const drawn = !$('plotly-div').classList.contains('hidden') && _drawnKey !== null;
+  const stale = !!cube && drawn && _drawnKey !== _settingsKey();
+  document.querySelectorAll('.plot-action').forEach(btn => {
+    btn.disabled = !cube;
+    btn.classList.toggle('stale', stale);
+    btn.querySelector('.plot-action-label').textContent = stale ? '▶ Update plot' : '▶ Plot';
+  });
+  document.querySelector('#plot-btn .plot-action-sub').textContent =
+    !cube ? 'Select a variable first' : stale ? 'Settings have changed' : cube.name;
+}
+updatePlotButton();
+
+/** Record that the plot now shows the given settings. */
+function markDrawn(key) {
+  _drawnKey = key;
+  updatePlotButton();
+}
 
 function linspace(start, stop, num) {
   if (num <= 1) return [start];

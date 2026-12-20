@@ -22,6 +22,8 @@
   <header class="header">
     <div class="header-inner">
       <div class="logo">
+        <button id="menu-toggle" class="btn btn-ghost btn-sm" onclick="toggleMenu()"
+          aria-controls="sidebar" aria-expanded="true" title="Show or hide the menu">☰ Menu</button>
         <span class="logo-icon">🌍</span>
         <span class="logo-text">viewnc</span>
         <span class="logo-sub">iris data viewer</span>
@@ -35,8 +37,14 @@
   <!-- ░░ MAIN LAYOUT ░░ -->
   <div class="layout">
 
-    <!-- ── LEFT SIDEBAR ── -->
-    <aside class="sidebar" id="sidebar">
+    <!-- ── FLOATING MENU ── docked at the left until dragged by its handle -->
+    <aside class="sidebar" id="sidebar" aria-label="Menu">
+      <div class="menu-handle" id="menu-handle" title="Drag to move · double-click to dock">
+        <span class="menu-grip">⠿</span>
+        <span class="menu-title">Menu</span>
+        <button class="btn btn-ghost btn-sm" id="menu-dock" onclick="dockMenu()" title="Put the menu back at the left">⇤ Dock</button>
+        <button class="btn btn-ghost btn-sm" id="menu-hide" onclick="toggleMenu(false)" title="Hide the menu">✕ Hide</button>
+      </div>
       <div class="sidebar-scrollable">
 
         <!-- File loader -->
@@ -98,11 +106,15 @@
           <div class="panel-body" id="dim-sliders"></div>
         </section>
 
-
-
-
       </div>
 
+      <!-- Always in view below the sliders -->
+      <div class="sidebar-footer">
+        <button id="plot-btn" class="plot-action" onclick="plotData()" disabled>
+          <span class="plot-action-label">▶ Plot</span>
+          <span class="plot-action-sub"></span>
+        </button>
+      </div>
     </aside>
 
     <!-- ── MAIN CONTENT ── -->
@@ -165,9 +177,9 @@
               onclick="stepPlot(-1)" title="Previous step along selected dimension"
               disabled style="height:28px;width:28px;padding:0;font-size:0.9rem;line-height:1">◀</button>
 
-            <button id="plot-btn" class="btn btn-accent btn-sm" onclick="plotData()" disabled
-              style="height:28px; padding:0 12px; font-weight:600; font-size:0.8rem">
-              ▶ Plot
+            <!-- Stands in for the menu's Plot button while the menu is hidden -->
+            <button id="plot-btn-toolbar" class="plot-action" onclick="plotData()" disabled>
+              <span class="plot-action-label">▶ Plot</span>
             </button>
 
             <button id="nav-next-btn" class="btn btn-ghost btn-sm"
@@ -301,7 +313,7 @@
 
         <div id="plotly-div" class="plotly-container hidden"></div>
         <!-- Shown until the selected variable is plotted -->
-        <div class="plot-hint">Adjust the settings in the left menu, then press <strong>▶ Plot</strong></div>
+        <div class="plot-hint">Adjust the settings in the menu, then press <strong>▶ Plot</strong></div>
       </div>
 
       <!-- Per-axis location series windows are created dynamically by JS -->
