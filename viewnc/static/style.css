@@ -131,6 +131,7 @@ body {
 
 .sidebar-scrollable {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
   padding: 12px 10px 40px 10px;
@@ -151,6 +152,7 @@ body {
 
 /* ── Panel ── */
 .panel {
+  flex-shrink: 0;   /* keep full height so the sidebar scrolls instead of clipping */
   background: var(--bg-elevated);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
@@ -190,12 +192,9 @@ body {
   transform: rotate(-90deg);
 }
 
-/* Collapsed state – hide body with smooth height animation */
+/* Collapsed state – hide body */
 .panel .panel-body {
   overflow: hidden;
-  transition: max-height 0.25s ease, padding 0.25s ease;
-  max-height: 4000px;
-  /* large enough for any panel */
 }
 
 .panel.collapsed .panel-body {
@@ -770,33 +769,10 @@ body {
 
 /* ── Dim Sliders ── */
 #dim-sliders {
-  max-height: clamp(280px, calc(100vh - 360px), 480px);
-  overflow-y: auto;
-  overflow-x: hidden;
   padding: 10px;
   display: flex;
   flex-direction: column;
   gap: 8px;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-  scrollbar-color: var(--border-bright, rgba(30, 40, 80, 0.2)) transparent;
-}
-
-#dim-sliders::-webkit-scrollbar {
-  width: 5px;
-}
-
-#dim-sliders::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-#dim-sliders::-webkit-scrollbar-thumb {
-  background: var(--border-bright, rgba(30, 40, 80, 0.2));
-  border-radius: 4px;
-}
-
-#dim-sliders::-webkit-scrollbar-thumb:hover {
-  background: var(--text-muted, #94a3b8);
 }
 
 .dim-slider-group {
