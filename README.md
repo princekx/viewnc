@@ -67,7 +67,7 @@ automatically for geographic data.
 |---|---|
 | **File formats** | NetCDF4, PP, GRIB (Edition 1), GRIB2 (Edition 2) |
 | **File browser** | Server-side filesystem browser with breadcrumb navigation, file-size & date metadata |
-| **Variable browser** | Grouped by name; click a card for a full coordinate & attribute modal |
+| **Variable browser** | One card per variable with its units, shape and coordinate ranges; click to explore it, or **Details** for all coordinates & attributes |
 | **2-D Heatmap** | Interactive Plotly heatmap with hover, zoom and pan |
 | **2-D Contour** | Filled contour with contour labels, configurable levels |
 | **Line / Profile** | 1-D line plot for low-dimensional data |
@@ -177,7 +177,7 @@ To ensure high performance even with multi-gigabyte files on remote network shar
 
 1. Launch `viewnc` — the browser opens automatically.
 2. Click **📁** to browse the filesystem, or paste a file path and press **Load**.
-3. Click a variable in the **Variables** panel to select it.
+3. Click a variable card (or an entry in the **Variables** panel) to explore it; its controls open on the left. **☰ All variables** brings the cards back.
 4. Use the **Dimension Sliders** to pick a time step or pressure level.
 5. Choose a **Plot Type** and **Colormap**, then click **Plot**.
 6. Toggle **Coastlines** on/off; select resolution and line colour.

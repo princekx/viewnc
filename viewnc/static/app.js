@@ -336,7 +336,7 @@ async function loadFile() {
     resetSelection();
 
     renderVarList();
-    renderCubeCards();
+    renderCubeCards(data.filepath);
     $('welcome-screen').classList.add('hidden');
     $('cube-info').classList.remove('hidden');
 
@@ -379,7 +379,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       STATE.selectedIdx = null;
       STATE.constraints = {};
       renderVarList();
-      renderCubeCards();
+      renderCubeCards(data.filepath);
       $('welcome-screen').classList.add('hidden');
       $('cube-info').classList.remove('hidden');
       $('plot-area').classList.add('hidden');
@@ -701,7 +701,8 @@ function selectVar(idx) {
   buildDimSliders(cube);
   renderCubeShapeInfo(cube);
 
-  // Show plot area card and option bar, but hide plot toolbar and plotly container
+  // Swap the variable cards for the plot area, still without toolbar and plot
+  $('cube-info').classList.add('hidden');
   $('plot-area').classList.remove('hidden');
   document.querySelector('.plot-toolbar').classList.add('hidden');
   $('plotly-div').classList.add('hidden');
@@ -972,28 +973,85 @@ async function stepRender() {
 
 
 // ── Cube Info Cards ───────────────────────────────────────────────────────────
-function renderCubeCards() {
+/** "2000-01-15 → 2001-12-15" or "90 → -90 degrees" for a coordinate. */
+function _coordRange(c) {
+  const fmt = v => typeof v === 'number' ? String(+v.toPrecision(6)) : String(v ?? '?');
+  const first = c.values?.length ? c.values[0] : c.min;
+  const last = c.values?.length ? c.values[c.values.length - 1] : c.max;
+  const units = c.is_time || !c.units || ['1', 'unknown', 'no_unit'].includes(c.units) ? '' : ` ${c.units}`;
+  return (c.size === 1 ? fmt(first) : `${fmt(first)} → ${fmt(last)}`) + units;
+}
+
+/** Overview of the loaded file: one clickable card per variable. */
+function renderCubeCards(filepath) {
   const cards = $('cube-cards');
   cards.innerHTML = '';
+
+  const files = [].concat(filepath || []);
+  const n = STATE.cubes.length;
+  $('cube-info-title').textContent = files.length === 1
+    ? files[0].split('/').pop() : `${files.length} files`;
+  $('cube-info-title').title = files.join('\n');
+  $('cube-info-count').textContent = `${n} variable${n === 1 ? '' : 's'}`;
+  $('cube-info-hint').textContent = n
+    ? 'Click on a variable to explore it' : 'No variables found in this file';
 
   STATE.cubes.forEach(cube => {
     const card = document.createElement('div');
     card.className = 'cube-card';
-    card.onclick = () => { openModal(cube); };
+    card.tabIndex = 0;
+    card.setAttribute('role', 'button');
+    card.onclick = () => exploreVar(cube.index);
+    card.onkeydown = e => {
+      if (e.target === card && (e.key === 'Enter' || e.key === ' ')) {
+        e.preventDefault();
+        exploreVar(cube.index);
+      }
+    };
 
-    const shape = cube.shape.join(' × ');
-    const coords = cube.dim_coords.map(c => c.name).join(', ') || 'no dim coords';
+    const longName = cube.long_name && cube.long_name !== cube.name ? cube.long_name : '';
+    const siblings = STATE.cubes.filter(c => c.name === cube.name);
+    const tags = _varDistinguisher(cube, siblings);
+    if (siblings.length > 1 && !tags.length) tags.push(`#${cube.index}`);
+    const units = ['1', 'unknown', 'no_unit'].includes(cube.units) ? '' : cube.units;
 
     card.innerHTML = safeHtml`
-      <div class="cube-card-name">${cube.name || '(unnamed)'}</div>
+      <div class="cube-card-name" title="${cube.name}">${cube.name || '(unnamed)'}</div>
+      ${longName ? safeHtml`<div class="cube-card-long" title="${longName}">${longName}</div>` : ''}
       <div class="cube-card-meta">
-        <span class="cube-card-shape">${shape}</span>
-        <span class="cube-card-units">${cube.units}</span>
+        ${units ? safeHtml`<span class="cube-card-units">${units}</span>` : ''}
+        <span class="cube-card-shape">${cube.shape.join(' × ') || 'scalar'}</span>
+        ${tags.map(t => safeHtml`<span class="var-diff-tag" title="${t}">${t}</span>`)}
       </div>
-      <div class="cube-card-coords">📐 ${coords}</div>
+      <dl class="cube-card-dims">
+        ${cube.dim_coords.map(c => safeHtml`
+          <dt title="${c.name}">${c.name}</dt>
+          <dd title="${_coordRange(c)}">${_coordRange(c)}</dd>`)}
+      </dl>
+      <div class="cube-card-footer">
+        <span class="cube-card-explore">Explore →</span>
+        <button type="button" class="btn btn-ghost btn-sm cube-card-details"
+                title="All coordinates and attributes">ⓘ Details</button>
+      </div>
     `;
+    card.querySelector('.cube-card-details').onclick = e => {
+      e.stopPropagation();
+      openModal(cube);
+    };
     cards.appendChild(card);
   });
+}
+
+/** Select a variable from its card and open its controls in the left sidebar. */
+function exploreVar(idx) {
+  selectVar(idx);
+  expandPanel('panel-vars');
+  // Variables without sliders still get a panel describing their dimensions
+  const hasSliders = $('panel-dims').style.display !== 'none';
+  const panelId = hasSliders ? 'panel-dims' : 'panel-cube-shape';
+  expandPanel(panelId);
+  $(`var-item-${idx}`)?.scrollIntoView({ block: 'nearest' });
+  $(panelId).scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
 
 // ── Cube Shape Info ──────────────────────────────────────────────────────
