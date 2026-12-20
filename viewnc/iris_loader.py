@@ -924,11 +924,12 @@ def apply_constraints(
                                     _MONTH_ABBR[m] for m in sorted(month_filter) if 1 <= m <= 12))
                             if day_filter:
                                 wanted.append("day " + ", ".join(map(str, sorted(day_filter))))
+                            first, last = (_fmt_date(d) for d in coord.units.num2date(pts[[0, -1]]))
                             raise DateFilterError(
                                 f"No {coord_name} steps between {_fmt_date(dates[0])} and "
                                 f"{_fmt_date(dates[-1])} match the date filter "
-                                f"({'; '.join(wanted)}). Widen the Start/End range or "
-                                "change the filter."
+                                f"({'; '.join(wanted)}). The file covers {first} to {last}: "
+                                "change the filter, or the Start/End range."
                             )
 
                 # Collapse with processor

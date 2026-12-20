@@ -1244,6 +1244,15 @@ function buildDimSliders(cube) {
 
     const hasYears = availYears.length > 0;
     const isDaily  = coord.time_resolution === 'daily';
+    // Months and days that occur in the data; the others are greyed out
+    const dateParts = (coord.values || []).map(v => /^\d{4}-(\d{2})-(\d{2})/.exec(v)).filter(Boolean);
+    const inData = part => {
+      const found = new Set(dateParts.map(m => +m[part]));
+      return n => found.size === 0 || found.has(n);
+    };
+    const hasMonth = inData(1);
+    const hasDay   = inData(2);
+    const unavailable = ok => ok ? '' : safeHtml` disabled title="No such dates in this file"`;
     const PENTADS  = [[1,5],[6,10],[11,15],[16,20],[21,25],[26,31]];
 
     let timeFilterHtml = '';
@@ -1303,19 +1312,19 @@ function buildDimSliders(cube) {
             <button type="button" class="mf-season-btn tf-all-toggle-btn" id="mf-all-btn-${coord.name}"
                     onclick="toggleAllMonths(${jsArg(coord.name)})">All</button>
             <button type="button" class="mf-season-btn" id="mf-season-DJF-${coord.name}"
-                    onclick="applyMonthSeason(${jsArg(coord.name)},'DJF')">DJF</button>
+                    onclick="applyMonthSeason(${jsArg(coord.name)},'DJF')"${unavailable(_SEASON_MONTHS.DJF.some(hasMonth))}>DJF</button>
             <button type="button" class="mf-season-btn" id="mf-season-MAM-${coord.name}"
-                    onclick="applyMonthSeason(${jsArg(coord.name)},'MAM')">MAM</button>
+                    onclick="applyMonthSeason(${jsArg(coord.name)},'MAM')"${unavailable(_SEASON_MONTHS.MAM.some(hasMonth))}>MAM</button>
             <button type="button" class="mf-season-btn" id="mf-season-JJA-${coord.name}"
-                    onclick="applyMonthSeason(${jsArg(coord.name)},'JJA')">JJA</button>
+                    onclick="applyMonthSeason(${jsArg(coord.name)},'JJA')"${unavailable(_SEASON_MONTHS.JJA.some(hasMonth))}>JJA</button>
             <button type="button" class="mf-season-btn" id="mf-season-SON-${coord.name}"
-                    onclick="applyMonthSeason(${jsArg(coord.name)},'SON')">SON</button>
+                    onclick="applyMonthSeason(${jsArg(coord.name)},'SON')"${unavailable(_SEASON_MONTHS.SON.some(hasMonth))}>SON</button>
           </div>
           <div class="mf-months">
             ${MONTH_NAMES.map((m, i) => safeHtml`
               <label class="mf-month-label">
                 <input type="checkbox" class="mf-month-cb" id="mf-m${i+1}-${coord.name}"
-                       data-month="${i+1}" data-coord="${coord.name}" />
+                       data-month="${i+1}" data-coord="${coord.name}"${unavailable(hasMonth(i + 1))} />
                 <span>${m}</span>
               </label>`)}
           </div>
@@ -1330,13 +1339,13 @@ function buildDimSliders(cube) {
             <button type="button" class="mf-season-btn tf-all-toggle-btn" id="df-all-btn-${coord.name}"
                     onclick="toggleAllDays(${jsArg(coord.name)})">All</button>
             ${PENTADS.map(([a,b]) =>
-              safeHtml`<button type="button" class="mf-season-btn" onclick="applyDayPentad(${jsArg(coord.name)},${a},${b})">${a}–${b}</button>`
+              safeHtml`<button type="button" class="mf-season-btn" onclick="applyDayPentad(${jsArg(coord.name)},${a},${b})"${unavailable(Array.from({ length: b - a + 1 }, (_, i) => a + i).some(hasDay))}>${a}–${b}</button>`
             )}
           </div>
           <div class="tf-day-pills">
             ${Array.from({length: 31}, (_,i) => i+1).map(d => safeHtml`
               <label class="tf-day-pill">
-                <input type="checkbox" class="tf-day-cb" data-day="${d}" data-coord="${coord.name}" />
+                <input type="checkbox" class="tf-day-cb" data-day="${d}" data-coord="${coord.name}"${unavailable(hasDay(d))} />
                 <span>${d}</span>
               </label>`)}
           </div>
@@ -1400,7 +1409,7 @@ function buildDimSliders(cube) {
       if (!isTime) return null;
       const c = [...document.querySelectorAll(`.mf-month-cb[data-coord="${CSS.escape(coord.name)}"]:checked`)]
         .map(cb => parseInt(cb.dataset.month));
-      return c.length > 0 && c.length < 12 ? c : null;
+      return c.length > 0 && c.length < group.querySelectorAll('.mf-month-cb:enabled').length ? c : null;
     };
     const getActiveYears = () => {
       if (!isTime || availYears.length === 0) return null;
@@ -1412,7 +1421,7 @@ function buildDimSliders(cube) {
       if (!isTime || !isDaily) return null;
       const c = [...document.querySelectorAll(`.tf-day-cb[data-coord="${CSS.escape(coord.name)}"]:checked`)]
         .map(cb => parseInt(cb.dataset.day));
-      return c.length > 0 && c.length < 31 ? c : null;
+      return c.length > 0 && c.length < group.querySelectorAll('.tf-day-cb:enabled').length ? c : null;
     };
 
     function syncRange(movedLo) {
@@ -1447,7 +1456,28 @@ function buildDimSliders(cube) {
       updateNavStepBadge();
     }
 
+    // After a filter change, make sure the range actually contains matching steps:
+    // widen a single step, or a range without any match, to all matching dates.
+    // A range set this way follows later filter changes; a hand-set one is kept.
+    let autoRange = null;
+    function onFilterChange() {
+      syncRange(false);
+      const { range: [lo, hi], years, months, days } = STATE.constraints[coord.name];
+      if (!years && !months && !days) return;
+      const matches = [];
+      for (let i = 0; i <= maxIdx; i++) if (_stepMatchesFilter(coord.name, i)) matches.push(i);
+      if (!matches.length) return;   // plotting explains that there are no such dates
+      const isAuto = autoRange && autoRange[0] === lo && autoRange[1] === hi;
+      if (lo === hi || isAuto || !matches.some(i => i >= lo && i <= hi)) {
+        slo.value = matches[0];
+        shi.value = matches[matches.length - 1];
+        autoRange = [matches[0], matches[matches.length - 1]];
+        syncRange(false);
+      }
+    }
+
     slo.addEventListener('input', () => syncRange(true));
+    shi.addEventListener('filterchange', onFilterChange);
     shi.addEventListener('input', () => syncRange(false));
     procSel.addEventListener('change', () => syncRange(false));
 
@@ -1455,19 +1485,19 @@ function buildDimSliders(cube) {
     if (isTime) {
       group.querySelectorAll('.tf-year-cb').forEach(cb => {
         cb.addEventListener('change', () => {
-          syncRange(false);
+          onFilterChange();
           _updateYearFilterLabel(coord.name);
         });
       });
       group.querySelectorAll('.mf-month-cb').forEach(cb => {
         cb.addEventListener('change', () => {
-          syncRange(false);
+          onFilterChange();
           _updateMonthFilterLabel(coord.name);
         });
       });
       group.querySelectorAll('.tf-day-cb').forEach(cb => {
         cb.addEventListener('change', () => {
-          syncRange(false);
+          onFilterChange();
           _updateDayFilterLabel(coord.name);
         });
       });
@@ -3353,7 +3383,7 @@ function toggleAllYears(coordName) {
   if (cbs.length === 0) return;
   const allChecked = cbs.every(cb => cb.checked);
   cbs.forEach(cb => { cb.checked = !allChecked; });
-  $(`shi-${coordName}`)?.dispatchEvent(new Event('input'));
+  $(`shi-${coordName}`)?.dispatchEvent(new Event('filterchange'));
   _updateYearFilterLabel(coordName);
 }
 
@@ -3361,11 +3391,11 @@ function toggleAllYears(coordName) {
  * Toggle select all / deselect all for months.
  */
 function toggleAllMonths(coordName) {
-  const cbs = [...document.querySelectorAll(`.mf-month-cb[data-coord="${CSS.escape(coordName)}"]`)];
+  const cbs = [...document.querySelectorAll(`.mf-month-cb[data-coord="${CSS.escape(coordName)}"]:enabled`)];
   if (cbs.length === 0) return;
   const allChecked = cbs.every(cb => cb.checked);
   cbs.forEach(cb => { cb.checked = !allChecked; });
-  $(`shi-${coordName}`)?.dispatchEvent(new Event('input'));
+  $(`shi-${coordName}`)?.dispatchEvent(new Event('filterchange'));
   _updateMonthFilterLabel(coordName);
 }
 
@@ -3373,11 +3403,11 @@ function toggleAllMonths(coordName) {
  * Toggle select all / deselect all for days.
  */
 function toggleAllDays(coordName) {
-  const cbs = [...document.querySelectorAll(`.tf-day-cb[data-coord="${CSS.escape(coordName)}"]`)];
+  const cbs = [...document.querySelectorAll(`.tf-day-cb[data-coord="${CSS.escape(coordName)}"]:enabled`)];
   if (cbs.length === 0) return;
   const allChecked = cbs.every(cb => cb.checked);
   cbs.forEach(cb => { cb.checked = !allChecked; });
-  $(`shi-${coordName}`)?.dispatchEvent(new Event('input'));
+  $(`shi-${coordName}`)?.dispatchEvent(new Event('filterchange'));
   _updateDayFilterLabel(coordName);
 }
 
@@ -3387,9 +3417,9 @@ function toggleAllDays(coordName) {
 function applyMonthSeason(coordName, season) {
   const months = _SEASON_MONTHS[season] || [];
   document.querySelectorAll(`.mf-month-cb[data-coord="${CSS.escape(coordName)}"]`).forEach(cb => {
-    cb.checked = months.includes(parseInt(cb.dataset.month));
+    cb.checked = !cb.disabled && months.includes(parseInt(cb.dataset.month));
   });
-  $(`shi-${coordName}`)?.dispatchEvent(new Event('input'));
+  $(`shi-${coordName}`)?.dispatchEvent(new Event('filterchange'));
   _updateMonthFilterLabel(coordName);
 }
 
@@ -3399,9 +3429,9 @@ function applyMonthSeason(coordName, season) {
 function applyDayPentad(coordName, a, b) {
   document.querySelectorAll(`.tf-day-cb[data-coord="${CSS.escape(coordName)}"]`).forEach(cb => {
     const d = parseInt(cb.dataset.day);
-    cb.checked = (a !== null && b !== null) ? (d >= a && d <= b) : false;
+    cb.checked = (!cb.disabled && a !== null && b !== null) ? (d >= a && d <= b) : false;
   });
-  $(`shi-${coordName}`)?.dispatchEvent(new Event('input'));
+  $(`shi-${coordName}`)?.dispatchEvent(new Event('filterchange'));
   _updateDayFilterLabel(coordName);
 }
 
@@ -3450,12 +3480,13 @@ function _updateMonthFilterLabel(coordName) {
   const label  = $(`mf-label-${coordName}`);
   const allBtn = $(`mf-all-btn-${coordName}`);
   if (!label) return;
+  const total = document.querySelectorAll(`.mf-month-cb[data-coord="${CSS.escape(coordName)}"]:enabled`).length;
 
   const checked = [...document.querySelectorAll(`.mf-month-cb[data-coord="${CSS.escape(coordName)}"]:checked`)]
     .map(cb => parseInt(cb.dataset.month));
 
   if (allBtn) {
-    allBtn.classList.toggle('active', checked.length === 12);
+    allBtn.classList.toggle('active', checked.length === total);
   }
 
   for (const s of ['DJF', 'MAM', 'JJA', 'SON']) {
@@ -3467,7 +3498,7 @@ function _updateMonthFilterLabel(coordName) {
     }
   }
 
-  if (checked.length === 0 || checked.length === 12) {
+  if (checked.length === 0 || checked.length === total) {
     label.textContent = 'Months: All';
     if (btn) btn.classList.remove('has-filter');
     return;
@@ -3499,15 +3530,16 @@ function _updateDayFilterLabel(coordName) {
   const label  = $(`df-label-${coordName}`);
   const allBtn = $(`df-all-btn-${coordName}`);
   if (!label) return;
+  const total = document.querySelectorAll(`.tf-day-cb[data-coord="${CSS.escape(coordName)}"]:enabled`).length;
 
   const checked = [...document.querySelectorAll(`.tf-day-cb[data-coord="${CSS.escape(coordName)}"]:checked`)]
     .map(cb => parseInt(cb.dataset.day)).sort((a, b) => a - b);
 
   if (allBtn) {
-    allBtn.classList.toggle('active', checked.length === 31);
+    allBtn.classList.toggle('active', checked.length === total);
   }
 
-  if (checked.length === 0 || checked.length === 31) {
+  if (checked.length === 0 || checked.length === total) {
     label.textContent = 'Days: All';
     if (btn) btn.classList.remove('has-filter');
     return;
